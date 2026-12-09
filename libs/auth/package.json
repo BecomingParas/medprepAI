@@ -16,12 +16,21 @@
       "import": "./src/client.ts",
       "default": "./src/client.ts"
     },
+    "./email": {
+      "types": "./src/lib/email.ts",
+      "import": "./src/lib/email.ts",
+      "default": "./src/lib/email.ts"
+    },
     "./package.json": "./package.json"
   },
   "dependencies": {
     "@better-auth/prisma-adapter": "1.7.7",
     "better-auth": "^1.7.7",
     "@sass-project/database": "0.0.1",
-    "@sass-project/shared": "0.0.1"
+    "@sass-project/shared": "0.0.1",
+    "nodemailer": "^7.0.5"
+  },
+  "devDependencies": {
+    "@types/nodemailer": "^6.4.17"
   }
 }

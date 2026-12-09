@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 
 import { EntranceSyllabus } from '@/features/courses/entrance-syllabus';
-import type { SyllabusGroup } from '@/features/courses/entrance-syllabus-data';
+import type { SyllabusGroup } from '@sass-project/shared/entrance-syllabus-data';
 
 export const metadata: Metadata = {
   title: 'Entrance Exam Syllabus | MedPrep AI Nepal',

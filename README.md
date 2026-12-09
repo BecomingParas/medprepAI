@@ -151,22 +151,27 @@ NEXT_PUBLIC_GRAPHQL_URL=http://localhost:3333/graphql
 
 Restart the frontend after changing environment variables.
 
-The Contact page and account verification/password recovery use Resend. Configure
-these server-only variables in the root `.env` and in the deployment environment:
+The Contact page, account verification, and password recovery use Brevo SMTP.
+Configure these server-only variables in the root `.env` and deployment
+environment. `CONTACT_EMAIL` is the inbox that receives Contact form messages;
+the sender address must be verified in Brevo. `BREVO_SMTP_USER` is the SMTP
+login and `BREVO_SMTP_KEY` is an SMTP key, not an API key:
 
 ```dotenv
-RESEND_API_KEY=re_...
 CONTACT_EMAIL=your-inbox@example.com
-CONTACT_FROM_EMAIL=MedPrep AI Nepal <contact@your-verified-domain.example>
+BREVO_SMTP_USER=your-brevo-smtp-login
+BREVO_SMTP_KEY=your-new-brevo-smtp-key
+CONTACT_FROM_EMAIL=verified-sender@your-domain.example
 ```
 
-Verify the sender domain with Resend before using the form. Never expose or
-commit the Resend API key. The form returns a configuration error until all
-three variables are set.
+Restart the frontend after changing environment variables. If you previously
+shared an SMTP key in chat or a screenshot, revoke it in Brevo and use a newly
+generated key.
 
 Set `NEXT_PUBLIC_GOOGLE_AUTH_ENABLED=true` only when both Google OAuth server
-credentials are configured. Account creation requires a verified email address;
-verification and password recovery links use the same verified Resend sender.
+credentials are configured. Account creation requires email verification with a
+six-digit code; password recovery uses a link. Both use the verified Brevo
+sender.
 New accounts always receive the `student` role, which cannot be supplied by
 sign-up input. To bootstrap the first superadmin, create and verify an account
 normally, set `BOOTSTRAP_SUPERADMIN_EMAIL` to its address, then run

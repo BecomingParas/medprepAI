@@ -1,10 +1,21 @@
+import nodemailer from 'nodemailer';
+
 type AuthEmail = {
   to: string;
   subject: string;
   title: string;
   description: string;
-  url: string;
-  action: string;
+  url?: string;
+  action?: string;
+  otp?: string;
+};
+
+type BrevoEmail = {
+  to: string;
+  subject: string;
+  text: string;
+  html: string;
+  replyTo?: string;
 };
 
 function escapeHtml(value: string): string {
@@ -20,6 +31,43 @@ function escapeHtml(value: string): string {
   });
 }
 
+export async function sendBrevoEmail({
+  to,
+  subject,
+  text,
+  html,
+  replyTo,
+}: BrevoEmail): Promise<void> {
+  const smtpUser = process.env.BREVO_SMTP_USER;
+  const smtpKey = process.env.BREVO_SMTP_KEY;
+  const sender = process.env.CONTACT_FROM_EMAIL;
+  if (!smtpUser || !smtpKey || !sender) {
+    throw new Error(
+      'Email delivery is not configured. Set BREVO_SMTP_USER, BREVO_SMTP_KEY, and CONTACT_FROM_EMAIL.',
+    );
+  }
+
+  const transporter = nodemailer.createTransport({
+    host: 'smtp-relay.brevo.com',
+    port: 587,
+    secure: false,
+    requireTLS: true,
+    auth: {
+      user: smtpUser,
+      pass: smtpKey,
+    },
+  });
+
+  await transporter.sendMail({
+    from: sender,
+    to,
+    subject,
+    text,
+    html,
+    ...(replyTo ? { replyTo } : {}),
+  });
+}
+
 export async function sendAuthEmail({
   to,
   subject,
@@ -27,33 +75,33 @@ export async function sendAuthEmail({
   description,
   url,
   action,
+  otp,
 }: AuthEmail): Promise<void> {
-  const apiKey = process.env.RESEND_API_KEY;
-  const sender = process.env.CONTACT_FROM_EMAIL;
-  if (!apiKey || !sender) {
+  if (!url && !otp) {
     throw new Error(
-      'Authentication email delivery is not configured. Set RESEND_API_KEY and CONTACT_FROM_EMAIL.',
+      'Authentication email must include a verification code or action URL.',
     );
   }
 
-  const safeUrl = escapeHtml(url);
-  const response = await fetch('https://api.resend.com/emails', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      from: sender,
-      to: [to],
-      subject,
-      text: `${title}\n\n${description}\n\n${action}: ${url}\n\nIf you did not request this, you can ignore this email.`,
-      html: `<main style="font-family:Arial,sans-serif;line-height:1.6;color:#2c251e"><h1>${title}</h1><p>${description}</p><p><a href="${safeUrl}" style="display:inline-block;padding:12px 20px;background:#df301c;color:#fff1d1;text-decoration:none;border-radius:6px">${action}</a></p><p>If you did not request this, you can ignore this email.</p></main>`,
-    }),
+  const safeUrl = url ? escapeHtml(url) : undefined;
+  const safeAction = action ? escapeHtml(action) : undefined;
+  const safeOtp = otp ? escapeHtml(otp) : undefined;
+  const text = [
+    title,
+    description,
+    ...(otp ? [`Verification code: ${otp}`] : []),
+    ...(url && action ? [`${action}: ${url}`] : []),
+    'If you did not request this, you can ignore this email.',
+  ].join('\n\n');
+  const actionContent = safeOtp
+    ? `<p style="font-size:28px;font-weight:bold;letter-spacing:8px">${safeOtp}</p>`
+    : safeUrl && safeAction
+      ? `<p><a href="${safeUrl}" style="display:inline-block;padding:12px 20px;background:#df301c;color:#fff1d1;text-decoration:none;border-radius:6px">${safeAction}</a></p>`
+      : '';
+  await sendBrevoEmail({
+    to,
+    subject,
+    text,
+    html: `<main style="font-family:Arial,sans-serif;line-height:1.6;color:#2c251e"><h1>${escapeHtml(title)}</h1><p>${escapeHtml(description)}</p>${actionContent}<p>If you did not request this, you can ignore this email.</p></main>`,
   });
-
-  if (!response.ok) {
-    console.error('Authentication email delivery failed.', { status: response.status });
-    throw new Error('Authentication email could not be delivered. Please try again later.');
-  }
 }

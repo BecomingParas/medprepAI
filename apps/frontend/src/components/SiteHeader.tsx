@@ -111,7 +111,7 @@ export function SiteHeader() {
 
       queryClient.clear();
       setOpen(false);
-      router.replace('/login');
+      router.replace('/auth/login');
       router.refresh();
     } catch {
       toast.error('Unable to sign out. Please try again.');
@@ -139,7 +139,7 @@ export function SiteHeader() {
   ) : (
     <>
       <Button asChild variant="ghost" size="sm" className="rounded-xl">
-        <Link href="/login">Sign in</Link>
+        <Link href="/auth/login">Sign in</Link>
       </Button>
 
       <Button
@@ -147,7 +147,7 @@ export function SiteHeader() {
         size="sm"
         className="group h-10 rounded-xl px-5 shadow-md shadow-primary/15 transition-all hover:-translate-y-0.5 hover:shadow-lg"
       >
-        <Link href="/login?mode=register">
+        <Link href="/auth/signup">
           Start learning
           <ArrowRight className="ml-2 size-4 transition-transform group-hover:translate-x-1" />
         </Link>
@@ -284,13 +284,13 @@ export function SiteHeader() {
                     variant="outline"
                     className="flex-1 rounded-xl"
                   >
-                    <Link href="/login" onClick={() => setOpen(false)}>
+                    <Link href="/auth/login" onClick={() => setOpen(false)}>
                       Sign in
                     </Link>
                   </Button>
 
                   <Button asChild className="flex-1 rounded-xl">
-                    <Link href="/login" onClick={() => setOpen(false)}>
+                    <Link href="/auth/login" onClick={() => setOpen(false)}>
                       Start learning
                       <ArrowRight className="ml-2 size-4" />
                     </Link>

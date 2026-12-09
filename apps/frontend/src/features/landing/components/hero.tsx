@@ -158,7 +158,7 @@ export function HomeHeroSection() {
               size="lg"
               className="group h-14 rounded-xl bg-gradient-to-r from-teal-400 to-teal-300 px-7 text-sm font-bold text-slate-950 shadow-xl shadow-teal-500/20 transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl hover:shadow-teal-500/30 hover:brightness-110"
             >
-              <Link href="/login?mode=register">
+              <Link href="/auth/signup">
                 Start learning free
                 <ArrowRight className="ml-2 size-4 transition-transform duration-300 group-hover:translate-x-1" />
               </Link>

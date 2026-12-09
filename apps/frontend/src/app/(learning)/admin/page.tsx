@@ -7,7 +7,8 @@ import Admin from '@/features/pages/admin';
 
 export const metadata: Metadata = {
   title: 'Administration',
-  description: 'Manage MedPrep AI Nepal questions, chapters and verified past-paper provenance.',
+  description:
+    'Manage MedPrep AI Nepal questions, chapters and verified past-paper provenance.',
 };
 
 export default async function Page() {
@@ -15,7 +16,9 @@ export default async function Page() {
     await requirePermission(await headers(), PERMISSIONS.manageContent);
   } catch (error) {
     if (error instanceof AuthorizationError) {
-      redirect(error.status === 401 ? '/login?next=%2Fadmin' : '/dashboard');
+      redirect(
+        error.status === 401 ? '/auth/login?next=%2Fadmin' : '/dashboard',
+      );
     }
     throw error;
   }

@@ -1,4 +1,4 @@
-"use client";
+'use client';
 
 import { Suspense, useEffect, type ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
@@ -8,7 +8,10 @@ import { useAuth } from '@/hooks/useAuth';
 
 function WorkspaceLoading() {
   return (
-    <main className="mx-auto w-full max-w-7xl animate-pulse px-5 py-10" aria-label="Loading workspace">
+    <main
+      className="mx-auto w-full max-w-7xl animate-pulse px-5 py-10"
+      aria-label="Loading workspace"
+    >
       <div className="h-4 w-36 rounded bg-muted" />
       <div className="mt-4 h-10 w-64 rounded bg-muted" />
       <div className="mt-3 h-5 max-w-lg rounded bg-muted" />
@@ -36,7 +39,7 @@ export function ProtectedWorkspace({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (requiresAuthentication && !loading && !user) {
-      router.replace(`/login?next=${encodeURIComponent(pathname)}`);
+      router.replace(`/auth/login?next=${encodeURIComponent(pathname)}`);
     }
   }, [loading, requiresAuthentication, router, user]);
 

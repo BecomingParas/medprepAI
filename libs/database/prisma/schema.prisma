@@ -21,18 +21,28 @@ model Todo {
 }
 
 model User {
-  id            String      @id
+  id            String   @id
   name          String
-  email         String      @unique
-  emailVerified Boolean     @default(false)
+  email         String   @unique
+  emailVerified Boolean  @default(false)
   image         String?
-  role          String      @default("student")
-  createdAt     DateTime    @default(now()) @db.Timestamptz(3)
-  updatedAt     DateTime    @updatedAt @db.Timestamptz(3)
-  sessions      Session[]
-  accounts      Account[]
-  attempts      Attempt[]
-  bookmarks     Bookmark[]
+  role          String   @default("student")
+  createdAt     DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @db.Timestamptz(3)
+
+  //authentication
+  sessions Session[]
+  accounts Account[]
+
+  // Question bank 
+  attempts  Attempt[]
+  bookmarks Bookmark[]
+
+  // LMS
+  courses          Course[]         @relation("CourseInstructor")
+  enrollments      Enrollment[]
+  lessonProgresses LessonProgress[]
+  courseReviews    CourseReview[]
 }
 
 model Session {
@@ -90,24 +100,25 @@ model Chapter {
 }
 
 model Question {
-  id           String     @id @default(uuid()) @db.Uuid
-  subject      String
-  chapter      String
-  difficulty   String     @default("medium")
-  stem         String
-  options      Json
-  correctIndex Int
-  explanation  String
-  visualPrompt String
-  imageUrl     String?
-  provenance   String     @default("sample")
-  sourceTitle  String?
-  sourceUrl    String?
-  sourceYear   Int?
-  sourceNotes  String?
-  createdAt    DateTime   @default(now()) @db.Timestamptz(3)
-  attempts     Attempt[]
-  bookmarks    Bookmark[]
+  id              String           @id @default(uuid()) @db.Uuid
+  subject         String
+  chapter         String
+  difficulty      String           @default("medium")
+  stem            String
+  options         Json
+  correctIndex    Int
+  explanation     String
+  visualPrompt    String
+  imageUrl        String?
+  provenance      String           @default("sample")
+  sourceTitle     String?
+  sourceUrl       String?
+  sourceYear      Int?
+  sourceNotes     String?
+  createdAt       DateTime         @default(now()) @db.Timestamptz(3)
+  attempts        Attempt[]
+  bookmarks       Bookmark[]
+  lessonQuestions LessonQuestion[]
 
   @@index([subject, chapter])
 }
@@ -134,5 +145,195 @@ model Bookmark {
   question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
 
   @@id([userId, questionId])
+  @@index([questionId])
+}
+
+enum CourseLevel {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+}
+
+enum CourseStatus {
+  DRAFT
+  REVIEW
+  PUBLISHED
+  ARCHIVED
+}
+
+model Course {
+  id          String       @id @default(uuid()) @db.Uuid
+  title       String       @db.VarChar(200)
+  slug        String       @unique @db.VarChar(220)
+  description String?
+  thumbnail   String?
+  level       CourseLevel  @default(BEGINNER)
+  status      CourseStatus @default(DRAFT)
+  price       Decimal      @default(0) @db.Decimal(10, 2)
+  currency    String       @default("NPR") @db.VarChar(3)
+
+  isFeatured  Boolean   @default(false)
+  publishedAt DateTime? @db.Timestamptz(3)
+
+  instructorId String
+  instructor   User   @relation("CourseInstructor", fields: [instructorId], references: [id], onDelete: Restrict)
+
+  modules     CourseModule[]
+  enrollments Enrollment[]
+  reviews     CourseReview[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  @@index([status, publishedAt])
+  @@index([instructorId])
+  @@index([isFeatured, status])
+}
+
+model CourseModule {
+  id          String   @id @default(uuid()) @db.Uuid
+  title       String   @db.VarChar(200)
+  description String?
+  position    Int      @default(0)
+  isPublished Boolean  @default(false)
+  courseId    String   @db.Uuid
+  course      Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  lessons     Lesson[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  @@unique([courseId, position])
+  @@index([courseId])
+}
+
+enum LessonType {
+  VIDEO
+  ARTICLE
+  PDF
+  QUIZ
+  LIVE
+}
+
+model Lesson {
+  id          String     @id @default(uuid()) @db.Uuid
+  title       String     @db.VarChar(200)
+  slug        String     @db.VarChar(220)
+  description String?
+  type        LessonType @default(ARTICLE)
+
+  content       String?
+  videoUrl      String?
+  duration      Int              @default(0)
+  position      Int              @default(0)
+  isFreePreview Boolean          @default(false)
+  isPublished   Boolean          @default(false)
+  moduleId      String           @db.Uuid
+  module        CourseModule     @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  resources     LessonResource[]
+  progress      LessonProgress[]
+
+  createdAt       DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime         @updatedAt @db.Timestamptz(3)
+  lessonQuestions LessonQuestion[]
+
+  @@unique([moduleId, slug])
+  @@unique([moduleId, position])
+  @@index([moduleId, isPublished])
+}
+
+enum ResourceType {
+  PDF
+  IMAGE
+  DOCUMENT
+  LINK
+  VIDEO
+}
+
+model LessonResource {
+  id       String       @id @default(uuid()) @db.Uuid
+  title    String       @db.VarChar(200)
+  type     ResourceType
+  url      String
+  fileSize BigInt?
+  mimeType String?
+  lessonId String       @db.Uuid
+  lesson   Lesson       @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([lessonId])
+}
+
+enum EnrollmentStatus {
+  ACTIVE
+  COMPLETED
+  CANCELLED
+}
+
+model Enrollment {
+  id          String           @id @default(uuid()) @db.Uuid
+  status      EnrollmentStatus @default(ACTIVE)
+  enrolledAt  DateTime         @default(now()) @db.Timestamptz(3)
+  completedAt DateTime?        @db.Timestamptz(3)
+
+  userId   String
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  courseId String @db.Uuid
+  course   Course @relation(fields: [courseId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, courseId])
+  @@index([userId, status])
+  @@index([courseId])
+}
+
+model LessonProgress {
+  id             String    @id @default(uuid()) @db.Uuid
+  isCompleted    Boolean   @default(false)
+  completedAt    DateTime? @db.Timestamptz(3)
+  lastPosition   Int       @default(0)
+  lastAccessedAt DateTime  @default(now()) @db.Timestamptz(3)
+
+  userId   String
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lessonId String @db.Uuid
+  lesson   Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, lessonId])
+  @@index([userId, isCompleted])
+  @@index([lessonId])
+}
+
+model CourseReview {
+  id String @id @default(uuid()) @db.Uuid
+
+  rating  Int
+  comment String?
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  courseId String @db.Uuid
+  course   Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  @@unique([userId, courseId])
+  @@index([courseId, rating])
+}
+
+model LessonQuestion {
+  id         String   @id @default(uuid()) @db.Uuid
+  position   Int      @default(0)
+  lessonId   String   @db.Uuid
+  lesson     Lesson   @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  questionId String   @db.Uuid
+  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([lessonId, questionId])
+  @@index([lessonId, position])
   @@index([questionId])
 }

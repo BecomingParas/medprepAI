@@ -49,7 +49,7 @@ export function LandingCtaSection() {
               size="lg"
               className="group h-13 gap-4 rounded-xl bg-hero-accent px-7 text-hero-ink shadow-lg shadow-black/10 transition-all duration-300 hover:-translate-y-1 hover:bg-hero-accent/90 hover:shadow-xl"
             >
-              <Link href="/login?mode=register">
+              <Link href="/auth/signup">
                 Start your journey
                 <ArrowRight className="size-4 transition-transform duration-300 group-hover:translate-x-1" />
               </Link>

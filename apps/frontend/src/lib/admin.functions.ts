@@ -41,3 +41,4 @@ export const saveChapter = ({ data }: { data: ChapterInput }) =>
 
 export const deleteChapter = ({ data }: { data: { id: string } }) =>
   graphqlRequest<{ deleteChapter: boolean }>(DELETE_CHAPTER_MUTATION, data);
+

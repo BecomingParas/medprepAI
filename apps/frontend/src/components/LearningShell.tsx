@@ -1,4 +1,4 @@
-"use client";
+'use client';
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -25,7 +25,12 @@ import {
 import { useEffect, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
-import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
+import {
+  Sheet,
+  SheetContent,
+  SheetTitle,
+  SheetTrigger,
+} from '@/components/ui/sheet';
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -52,10 +57,14 @@ export function ThemeToggle() {
   const [dark, setDark] = useState(false);
 
   useEffect(() => {
-    const sync = () => setDark(document.documentElement.classList.contains('dark'));
+    const sync = () =>
+      setDark(document.documentElement.classList.contains('dark'));
     sync();
     const observer = new MutationObserver(sync);
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['class'],
+    });
     return () => observer.disconnect();
   }, []);
 
@@ -88,7 +97,9 @@ export function LearningShell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const visibleLinks = [
     ...links,
-    ...(data.isAdmin ? [{ href: '/admin', label: 'Administration', icon: ShieldCheck }] : []),
+    ...(data.isAdmin
+      ? [{ href: '/admin', label: 'Administration', icon: ShieldCheck }]
+      : []),
   ];
 
   async function signOut() {
@@ -99,7 +110,7 @@ export function LearningShell({ children }: { children: ReactNode }) {
       toast.error(error.message);
       return;
     }
-    router.replace('/login');
+    router.replace('/auth/login');
   }
 
   const navigation = (
@@ -141,7 +152,9 @@ export function LearningShell({ children }: { children: ReactNode }) {
               strokeWidth={1.7}
             />
             {link.label}
-            {pathname === link.href && <ChevronRight className="ml-auto size-3" />}
+            {pathname === link.href && (
+              <ChevronRight className="ml-auto size-3" />
+            )}
           </Link>
         ))}
       </nav>
@@ -169,29 +182,41 @@ export function LearningShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-screen md:pl-64">
-      <aside className="fixed bottom-0 left-0 top-[76px] z-30 hidden w-64 flex-col overflow-y-auto border-r bg-card px-5 pb-5 md:flex">
+      <aside className="fixed bottom-0 left-0 top-0 z-30 hidden w-64 flex-col overflow-y-auto border-r bg-card px-5 pb-5 md:flex">
         {navigation}
       </aside>
-      <header className="sticky top-[76px] z-20 flex h-[72px] items-center justify-between gap-3 border-b bg-background/95 px-5 backdrop-blur md:px-10">
+      <header className="sticky top-0  z-20 flex h-[72px] items-center justify-between gap-3 border-b bg-background/95 px-5 backdrop-blur md:px-10">
         <div className="flex min-w-0 items-center gap-3">
           <Sheet open={open} onOpenChange={setOpen}>
             <SheetTrigger asChild>
-              <Button variant="ghost" size="icon" aria-label="Open learning menu" className="md:hidden">
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Open learning menu"
+                className="md:hidden"
+              >
                 <Menu />
               </Button>
             </SheetTrigger>
-            <SheetContent side="left" className="flex w-72 flex-col overflow-y-auto px-5">
+            <SheetContent
+              side="left"
+              className="flex w-72 flex-col overflow-y-auto px-5"
+            >
               <SheetTitle className="sr-only">Learning navigation</SheetTitle>
               {navigation}
             </SheetContent>
           </Sheet>
           <div className="flex min-w-0 items-center gap-2 text-xs">
-            <Link href="/dashboard" className="hidden text-muted-foreground hover:text-foreground sm:inline">
+            <Link
+              href="/dashboard"
+              className="hidden text-muted-foreground hover:text-foreground sm:inline"
+            >
               Workspace
             </Link>
             <ChevronRight className="hidden size-3 text-muted-foreground sm:block" />
             <span className="truncate font-medium">
-              {visibleLinks.find((link) => link.href === pathname)?.label ?? 'Administration'}
+              {visibleLinks.find((link) => link.href === pathname)?.label ??
+                'Administration'}
             </span>
           </div>
         </div>
@@ -200,7 +225,11 @@ export function LearningShell({ children }: { children: ReactNode }) {
           <span className="mx-1 h-5 border-l" />
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" aria-label="Open account menu" className="gap-2 px-2">
+              <Button
+                variant="ghost"
+                aria-label="Open account menu"
+                className="gap-2 px-2"
+              >
                 <span className="grid size-8 place-items-center rounded-full border border-accent/20 bg-accent/10 text-accent">
                   <Stethoscope className="size-4" />
                 </span>

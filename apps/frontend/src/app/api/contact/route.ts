@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { sendBrevoEmail } from '@sass-project/auth/email';
 import {
   ApiError,
   apiErrorResponse,
@@ -7,6 +8,19 @@ import {
 } from '@/lib/server/api-auth';
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (character) => {
+    const entities: Record<string, string> = {
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;',
+    };
+    return entities[character];
+  });
+}
 
 function requiredText(
   value: unknown,
@@ -19,7 +33,10 @@ function requiredText(
 
   const text = value.trim();
   if (!text || text.length > maximumLength) {
-    throw new ApiError(`${field} must be between 1 and ${maximumLength} characters.`, 400);
+    throw new ApiError(
+      `${field} must be between 1 and ${maximumLength} characters.`,
+      400,
+    );
   }
   return text;
 }
@@ -43,30 +60,25 @@ export async function POST(request: Request) {
       throw new ApiError('Enter a valid email address.', 400);
     }
 
-    const apiKey = process.env.RESEND_API_KEY;
     const recipient = process.env.CONTACT_EMAIL;
-    const sender = process.env.CONTACT_FROM_EMAIL;
-    if (!apiKey || !recipient || !sender) {
+    if (!recipient) {
       throw new ApiError('Contact form delivery is not configured yet.', 503);
     }
 
-    const response = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        from: sender,
-        to: [recipient],
-        reply_to: email,
+    try {
+      await sendBrevoEmail({
+        to: recipient,
+        replyTo: email,
         subject: `Contact form: ${subject}`,
         text: `Name: ${name}\nEmail: ${email}\n\n${message}`,
-      }),
-    });
-
-    if (!response.ok) {
-      throw new ApiError('Unable to deliver your message. Please try again later.', 502);
+        html: `<main style="font-family:Arial,sans-serif;line-height:1.6;color:#2c251e"><h1>Contact form message</h1><p><strong>Name:</strong> ${escapeHtml(name)}</p><p><strong>Email:</strong> ${escapeHtml(email)}</p><p><strong>Subject:</strong> ${escapeHtml(subject)}</p><p>${escapeHtml(message).replace(/\n/g, '<br>')}</p></main>`,
+      });
+    } catch (error) {
+      console.error('Contact form email delivery failed.', error);
+      throw new ApiError(
+        'Unable to deliver your message. Please try again later.',
+        502,
+      );
     }
 
     return NextResponse.json({ message: 'Your message has been sent.' });

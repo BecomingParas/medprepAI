@@ -11,9 +11,16 @@
       "import": "./src/index.ts",
       "default": "./src/index.ts"
     },
+    "./entrance-syllabus-data": {
+      "types": "./src/lib/entrance-syllabus-data.ts",
+      "import": "./src/lib/entrance-syllabus-data.ts",
+      "default": "./src/lib/entrance-syllabus-data.ts"
+    },
     "./package.json": "./package.json"
   },
   "dependencies": {
+    "pino": "^9.5.0",
+    "pino-pretty": "^14.1.0",
     "zod": "^4.6.5"
   }
 }

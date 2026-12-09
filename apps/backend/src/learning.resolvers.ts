@@ -1,5 +1,5 @@
 import { GraphQLError } from 'graphql';
-import type { Prisma, PrismaClient } from '@sass-project/database';
+import { prisma, type Prisma, type PrismaClient } from '@sass-project/database';
 import { hasPermission, PERMISSIONS } from '@sass-project/shared';
 
 type LearningUser = {
@@ -34,6 +34,13 @@ type ChapterInput = {
   subject: string;
   name: string;
   overview: string;
+};
+type CourseLessonInput = {
+  id: string;
+  title: string;
+  description?: string | null;
+  content: string;
+  isPublished: boolean;
 };
 
 function requireUser(user: LearningUser | null): LearningUser {
@@ -71,12 +78,19 @@ function validateQuestion(input: QuestionInput): void {
       extensions: { code: 'BAD_USER_INPUT' },
     });
   }
-  if (input.options.length !== 4 || input.options.some((option) => !option.trim())) {
+  if (
+    input.options.length !== 4 ||
+    input.options.some((option) => !option.trim())
+  ) {
     throw new GraphQLError('Four answer options are required.', {
       extensions: { code: 'BAD_USER_INPUT' },
     });
   }
-  if (!Number.isInteger(input.correct_index) || input.correct_index < 0 || input.correct_index > 3) {
+  if (
+    !Number.isInteger(input.correct_index) ||
+    input.correct_index < 0 ||
+    input.correct_index > 3
+  ) {
     throw new GraphQLError('Choose which option is correct.', {
       extensions: { code: 'BAD_USER_INPUT' },
     });
@@ -98,7 +112,9 @@ function validateQuestion(input: QuestionInput): void {
   }
 }
 
-function questionData(input: QuestionInput): Prisma.QuestionUncheckedUpdateInput {
+function questionData(
+  input: QuestionInput,
+): Prisma.QuestionUncheckedUpdateInput {
   return {
     subject: input.subject,
     chapter: input.chapter.trim(),
@@ -117,7 +133,10 @@ function questionData(input: QuestionInput): Prisma.QuestionUncheckedUpdateInput
 }
 
 function validateChapter(input: ChapterInput): void {
-  if (!['Physics', 'Chemistry', 'Biology'].includes(input.subject) || !input.name.trim()) {
+  if (
+    !['Physics', 'Chemistry', 'Biology'].includes(input.subject) ||
+    !input.name.trim()
+  ) {
     throw new GraphQLError('A valid subject and chapter name are required.', {
       extensions: { code: 'BAD_USER_INPUT' },
     });
@@ -147,31 +166,102 @@ export const learningResolvers = {
               select: { questionId: true },
             })
           : Promise.resolve([]),
-        prisma.chapter.findMany({ orderBy: [{ subject: 'asc' }, { name: 'asc' }] }),
+        prisma.chapter.findMany({
+          orderBy: [{ subject: 'asc' }, { name: 'asc' }],
+        }),
       ]);
 
       return {
         questions,
         attempts: attempts ?? [],
-        bookmarks: bookmarks.map(({ questionId }) => ({ question_id: questionId })),
+        bookmarks: bookmarks.map(({ questionId }) => ({
+          question_id: questionId,
+        })),
         chapters,
         isAdmin: hasPermission(user?.role, PERMISSIONS.manageContent),
       };
+    },
+    courseCurriculum: async (
+      _parent: unknown,
+      { slug }: { slug: string },
+      { prisma }: LearningContext,
+    ) => {
+      prisma.course.findFirst({
+        where: {
+          slug,
+          status: 'PUBLISHED',
+        },
+        include: {
+          modules: {
+            where: {
+              isPublished: true,
+            },
+            orderBy: {
+              position: 'asc',
+            },
+            include: {
+              lessons: {
+                where: {
+                  isPublished: true,
+                },
+                orderBy: {
+                  position: 'asc',
+                },
+              },
+            },
+          },
+        },
+      });
+    },
+    adminCourseCurriculum: async (
+      _parent: unknown,
+      { slug }: { slug: string },
+      { prisma, user }: LearningContext,
+    ) => {
+      requireAdmin(user);
+      return prisma.course.findUnique({
+        where: {
+          slug,
+        },
+        include: {
+          modules: {
+            orderBy: {
+              position: 'asc',
+            },
+            include: {
+              lessons: {
+                orderBy: {
+                  position: 'asc',
+                },
+              },
+            },
+          },
+        },
+      });
     },
   },
   Mutation: {
     saveAttempt: async (
       _parent: unknown,
-      { questionId, selectedIndex }: { questionId: string; selectedIndex: number },
+      {
+        questionId,
+        selectedIndex,
+      }: { questionId: string; selectedIndex: number },
       { prisma, user }: LearningContext,
     ) => {
       const currentUser = requireUser(user);
-      if (!Number.isInteger(selectedIndex) || selectedIndex < 0 || selectedIndex > 3) {
+      if (
+        !Number.isInteger(selectedIndex) ||
+        selectedIndex < 0 ||
+        selectedIndex > 3
+      ) {
         throw new GraphQLError('Choose one of the four answer options.', {
           extensions: { code: 'BAD_USER_INPUT' },
         });
       }
-      const question = await prisma.question.findUnique({ where: { id: questionId } });
+      const question = await prisma.question.findUnique({
+        where: { id: questionId },
+      });
       if (!question) {
         throw new GraphQLError('Question not found.', {
           extensions: { code: 'NOT_FOUND' },
@@ -258,25 +348,83 @@ export const learningResolvers = {
       await prisma.chapter.delete({ where: { id } });
       return true;
     },
+
+    saveCourseLesson: async (
+      _parent: unknown,
+      { input }: { input: CourseLessonInput },
+      { user, prisma }: LearningContext,
+    ) => {
+      requireAdmin(user);
+      if (!input.title.trim()) {
+        throw new GraphQLError('Lesson title is required', {
+          extensions: {
+            code: 'BAD_USER_INPUT',
+          },
+        });
+      }
+      if (input.isPublished && !input.content.trim()) {
+        throw new GraphQLError('Add lesson content before publishing it.', {
+          extensions: {
+            code: 'BAD_USER_INPUT',
+          },
+        });
+      }
+      const lesson = await prisma.lesson.findUnique({
+        where: {
+          id: input.id,
+        },
+        select: {
+          id: true,
+        },
+      });
+      if (!lesson) {
+        throw new GraphQLError('Lesson not found.', {
+          extensions: {
+            code: 'NOT_FOUND',
+          },
+        });
+      }
+      await prisma.lesson.update({
+        where: {
+          id: input.id,
+        },
+        data: {
+          title: input.title.trim(),
+          description: input.description?.trim() || null,
+          content: input.content,
+          isPublished: input.isPublished,
+        },
+      });
+      return true;
+    },
   },
   LearningQuestion: {
     options: (question: { options: Prisma.JsonValue }) => {
-      if (!Array.isArray(question.options) || !question.options.every((option) => typeof option === 'string')) {
+      if (
+        !Array.isArray(question.options) ||
+        !question.options.every((option) => typeof option === 'string')
+      ) {
         throw new GraphQLError('Question answer options are invalid.');
       }
       return question.options;
     },
-    correct_index: (question: { correctIndex: number }) => question.correctIndex,
+    correct_index: (question: { correctIndex: number }) =>
+      question.correctIndex,
     image_url: (question: { imageUrl: string | null }) => question.imageUrl,
-    source_title: (question: { sourceTitle: string | null }) => question.sourceTitle,
+    source_title: (question: { sourceTitle: string | null }) =>
+      question.sourceTitle,
     source_url: (question: { sourceUrl: string | null }) => question.sourceUrl,
-    source_year: (question: { sourceYear: number | null }) => question.sourceYear,
-    source_notes: (question: { sourceNotes: string | null }) => question.sourceNotes,
-    visual_prompt: (question: { visualPrompt: string }) => question.visualPrompt,
+    source_year: (question: { sourceYear: number | null }) =>
+      question.sourceYear,
+    source_notes: (question: { sourceNotes: string | null }) =>
+      question.sourceNotes,
+    visual_prompt: (question: { visualPrompt: string }) =>
+      question.visualPrompt,
   },
   LearningAttempt: {
     question_id: (attempt: { questionId: string | null }) => attempt.questionId,
     is_correct: (attempt: { isCorrect: boolean }) => attempt.isCorrect,
-    created_at: (attempt: { createdAt: Date }) => attempt.createdAt.toISOString(),
+    created_at: (attempt: { createdAt: Date }) =>
+      attempt.createdAt.toISOString(),
   },
 };

@@ -10,7 +10,7 @@ import {
   syllabusGroups,
   type SyllabusGroup,
   type SyllabusSubject,
-} from './entrance-syllabus-data';
+} from '@sass-project/shared/entrance-syllabus-data';
 
 const syllabusUrl =
   'https://shisiradhikari.com.np/storage/uploads/library/files/syllabus_bachelor_program_revised__2026.pdf';
