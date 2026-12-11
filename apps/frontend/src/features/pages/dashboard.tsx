@@ -1,111 +1,278 @@
-"use client";
+'use client';
 
-import Link from "next/link";
-import { useSuspenseQuery } from "@tanstack/react-query";
-import { Target, Percent, Trophy, Flame, ArrowRight } from "lucide-react";
-import { learningOptions } from "@/lib/learning";
-import { PageHeading, StudyEmpty } from "@/components/StudyUI";
-import { Button } from "@/components/ui/button";
+import Link from 'next/link';
+import { useEffect, useMemo, useState } from 'react';
+import { useSuspenseQuery } from '@tanstack/react-query';
+import {
+  ArrowRight,
+  BookOpenCheck,
+  Clock3,
+  Flame,
+  Percent,
+  Trophy,
+} from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { useAuth } from '@/hooks/useAuth';
+import { dashboardAnalyticsOptions } from '@/lib/learning';
+import {
+  AiTutorCard,
+  ContinueLearning,
+  LearningGoals,
+  RecentActivity,
+  SubjectPerformance,
+  WeakAreas,
+} from '@/features/dashboard/components/DashboardSections';
+import { MetricCard } from '@/features/dashboard/components/MetricCard';
+import {
+  getGreeting,
+  type ChapterSummary,
+  type SubjectSummary,
+} from '@/features/dashboard/selectors';
 
-type Row = { is_correct: boolean; created_at: string; question: { subject: string; chapter: string; stem: string } | null };
-const tone: Record<string, string> = { Biology: "bg-bio", Physics: "bg-phy", Chemistry: "bg-chem" };
-
-function streak(rows: Row[]) {
-  const days = new Set(rows.map((r) => r.created_at.slice(0, 10)));
-  let n = 0;
-  const d = new Date();
-  if (!days.has(d.toISOString().slice(0, 10))) d.setDate(d.getDate() - 1);
-  while (days.has(d.toISOString().slice(0, 10))) { n++; d.setDate(d.getDate() - 1); }
-  return n;
+function formatStudyTime(milliseconds: number): string {
+  const minutes = Math.floor(milliseconds / 60_000);
+  const hours = Math.floor(minutes / 60);
+  return hours ? `${hours}h ${minutes % 60}m` : `${minutes}m`;
 }
 
 export default function Dashboard() {
-  const { data } = useSuspenseQuery(learningOptions());
-  const rows: Row[] = data.attempts;
+  const { data: analytics } = useSuspenseQuery(dashboardAnalyticsOptions('all'));
+  const { user } = useAuth();
+  const [todayLabel, setTodayLabel] = useState('');
+  const [greeting, setGreeting] = useState('Welcome back');
 
-  const by = (k: "subject" | "chapter") => {
-    const m = new Map<string, { c: number; t: number; s: string }>();
-    rows.forEach((r) => { if (!r.question) return; const v = m.get(r.question[k]) ?? { c: 0, t: 0, s: r.question.subject }; v.t++; if (r.is_correct) v.c++; m.set(r.question[k], v); });
-    return m;
-  };
-  const total = rows?.length ?? 0;
-  const correct = rows?.filter((r) => r.is_correct).length ?? 0;
-  const chapters = [...by("chapter").entries()];
-  const mastered = chapters.filter(([, v]) => v.t >= 3 && v.c / v.t >= 0.8).length;
-  const weak = chapters.filter(([, v]) => v.c / v.t < 0.6).sort((a, b) => a[1].c / a[1].t - b[1].c / b[1].t).slice(0, 4);
-  const subj = by("subject");
+  useEffect(() => {
+    const now = new Date();
+    setTodayLabel(
+      new Intl.DateTimeFormat(undefined, {
+        weekday: 'long',
+        month: 'long',
+        day: 'numeric',
+        year: 'numeric',
+      }).format(now),
+    );
+    setGreeting(getGreeting(now.getHours()));
+  }, []);
 
-  const cards = [
-    { icon: Target, label: "Questions attempted", v: total },
-    { icon: Percent, label: "Overall accuracy", v: total ? `${Math.round((correct / total) * 100)}%` : "—" },
-    { icon: Trophy, label: "Chapters mastered", v: mastered },
-    { icon: Flame, label: "Study streak", v: rows ? `${streak(rows)} days` : "—" },
+  const subjects: SubjectSummary[] = useMemo(
+    () =>
+      ['Physics', 'Chemistry', 'Biology'].map((subject) => {
+        const summary = analytics.subjectAccuracy.find(
+          (entry) => entry.name === subject,
+        );
+        const attempts = summary?.attempts ?? 0;
+        const correct = summary?.correct ?? 0;
+        return {
+          subject,
+          attempts,
+          correct,
+          accuracy: summary?.accuracy ?? 0,
+          accuracyRatio: attempts ? correct / attempts : 0,
+        };
+      }),
+    [analytics.subjectAccuracy],
+  );
+  const chapters: ChapterSummary[] = useMemo(
+    () =>
+      analytics.chapterAccuracy.map((chapter) => ({
+        subject: chapter.subject,
+        chapter: chapter.chapter,
+        attempts: chapter.attempts,
+        correct: chapter.correct,
+        accuracy: chapter.accuracy,
+        accuracyRatio: chapter.attempts
+          ? chapter.correct / chapter.attempts
+          : 0,
+      })),
+    [analytics.chapterAccuracy],
+  );
+  const latestAttempt = analytics.recentActivity[0];
+  const lastChapterProgress = latestAttempt
+    ? chapters.find(
+        (chapter) =>
+          chapter.subject === (latestAttempt.question?.subject ?? latestAttempt.subject) &&
+          chapter.chapter === (latestAttempt.question?.chapter ?? latestAttempt.chapter),
+      )
+    : undefined;
+  const firstName = user?.name.trim().split(/\s+/)[0] || 'there';
+  const metrics = [
+    {
+      icon: BookOpenCheck,
+      label: 'Questions attempted',
+      value: analytics.totalQuestionsAttempted.toLocaleString(),
+      description: 'Complete recorded history',
+    },
+    {
+      icon: Percent,
+      label: 'Overall accuracy',
+      value:
+        analytics.overallAccuracy === null
+          ? '—'
+          : `${analytics.overallAccuracy}%`,
+      description: `${analytics.correctAnswers.toLocaleString()} correct answers`,
+    },
+    {
+      icon: Trophy,
+      label: 'Chapters mastered',
+      value: analytics.chaptersMastered,
+      description: 'At least 3 attempts and 80% accuracy',
+    },
+    {
+      icon: Flame,
+      label: 'Study streak',
+      value: `${analytics.studyStreak} ${analytics.studyStreak === 1 ? 'day' : 'days'}`,
+      description: 'Consecutive days with recorded study activity',
+    },
+    {
+      icon: Clock3,
+      label: 'Tracked study time',
+      value: formatStudyTime(analytics.studyTimeMs),
+      description: 'Based on active study sessions',
+    },
   ];
 
   return (
-    <div className="min-h-screen">
-
-      <main className="mx-auto max-w-7xl px-5 py-10">
-        <PageHeading eyebrow="Your study overview" title="Welcome back." description="A clearer picture of your practice, and where to focus next." action={<Button asChild><Link href="/practice">Continue learning <ArrowRight className="h-4 w-4" /></Link></Button>} />
-
-        <div className="mt-8 grid gap-4 grid-cols-2 lg:grid-cols-4">
-          {cards.map((c) => (
-            <div key={c.label} className="rounded-lg border bg-card p-5 shadow-card">
-              <c.icon className="h-5 w-5 text-accent" />
-              <p className="mt-3 font-display text-3xl font-bold">{c.v}</p>
-              <p className="text-xs text-muted-foreground">{c.label}</p>
-            </div>
-          ))}
+    <main className="mx-auto w-full max-w-7xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
+      <header className="flex flex-col justify-between gap-5 border-b pb-6 sm:flex-row sm:items-end">
+        <div>
+          <p className="study-eyebrow" suppressHydrationWarning>
+            {todayLabel || 'Your study overview'}
+          </p>
+          <h1 className="mt-2 text-3xl font-bold tracking-tight">
+            {greeting}, {firstName}.
+          </h1>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
+            Your next medical entrance milestone starts with today’s progress.
+          </p>
         </div>
+        <Button asChild size="lg" className="shrink-0">
+          <Link href="/practice">
+            Continue learning <ArrowRight aria-hidden="true" />
+          </Link>
+        </Button>
+      </header>
 
-        {total === 0 ? (
-          <div className="mt-8"><StudyEmpty icon={Target} title="Start your first session" action={<Button asChild><Link href="/practice">Practice now <ArrowRight/></Link></Button>}>Your progress and revision priorities will appear after your first answers.</StudyEmpty></div>
-        ) : (
-          <div className="mt-8 grid gap-6 lg:grid-cols-3">
-            <section className="border-t pt-6 lg:col-span-2">
-              <h2 className="font-semibold">Subject progress</h2>
-              <div className="mt-4 space-y-4">
-                {["Physics", "Chemistry", "Biology"].map((s) => {
-                  const v = subj.get(s);
-                  const pct = v ? Math.round((v.c / v.t) * 100) : 0;
-                  return (
-                    <div key={s}>
-                      <div className="flex justify-between text-sm"><span className="font-medium">{s}</span><span className="text-muted-foreground">{v ? `${pct}% · ${v.t} attempts` : "Not started"}</span></div>
-                      <div className="mt-1.5 h-2 rounded-full bg-muted"><div className={`h-2 rounded-full ${tone[s]}`} style={{ width: `${pct}%` }} /></div>
-                    </div>
-                  );
-                })}
-              </div>
-              <h2 className="mt-8 font-semibold">Recent activity</h2>
-              <ul className="mt-3 divide-y text-sm">
-                {rows.slice(0, 6).map((r, i) => (
-                  <li key={i} className="flex items-center justify-between gap-4 py-2.5">
-                    <span className="line-clamp-1">{r.question?.stem}</span>
-                    <span className={`shrink-0 text-xs font-semibold ${r.is_correct ? "text-success" : "text-destructive"}`}>{r.is_correct ? "Correct" : "Wrong"}</span>
-                  </li>
-                ))}
-              </ul>
-            </section>
-            <section className="border-t pt-6">
-              <h2 className="font-semibold">Recommended for you</h2>
-              <p className="text-xs text-muted-foreground">Chapters under 60% accuracy</p>
-              {weak.length === 0 ? (
-                <p className="mt-4 text-sm text-muted-foreground">Nothing weak yet — keep practicing.</p>
-              ) : (
-                <ul className="mt-4 space-y-3">
-                  {weak.map(([k, v]) => (
-                    <li key={k} className="rounded-xl border p-3">
-                      <p className="text-sm font-medium">{k}</p>
-                      <p className="text-xs text-muted-foreground">{v.s} · {v.c}/{v.t} correct</p>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <Button asChild variant="outline" className="mt-5 w-full"><Link href="/tutor">Ask the AI tutor</Link></Button>
-            </section>
+      <section
+        aria-label="Learning overview"
+        className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5"
+      >
+        {metrics.map((metric) => (
+          <MetricCard key={metric.label} {...metric} />
+        ))}
+      </section>
+
+      <ContinueLearning
+        attempt={latestAttempt}
+        progress={lastChapterProgress}
+      />
+
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1.3fr)_minmax(18rem,0.7fr)]">
+        <SubjectPerformance subjects={subjects} />
+        <WeakAreas chapters={chapters} />
+      </div>
+
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1.3fr)_minmax(18rem,0.7fr)]">
+        <RecentActivity
+          attempts={analytics.recentActivity}
+          showAllLink
+        />
+        <div className="space-y-5">
+          <LearningGoals
+            target={analytics.dailyQuestionGoal}
+            completed={analytics.dailyQuestionsCompleted}
+            accuracy={analytics.dailyAccuracy}
+          />
+          <AiTutorCard />
+        </div>
+      </div>
+
+      <div className="grid gap-5 lg:grid-cols-2">
+        <section className="rounded-xl border bg-card p-6 shadow-card">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-semibold uppercase text-muted-foreground">
+                Your learning plan
+              </p>
+              <h2 className="mt-1 text-lg font-bold">Enrolled courses</h2>
+            </div>
+            <span className="text-xs text-muted-foreground">
+              {analytics.enrollments.length} enrolled
+            </span>
           </div>
-        )}
-      </main>
-    </div>
+          {analytics.enrollments.length ? (
+            <ul className="mt-4 space-y-3">
+              {analytics.enrollments.map((course) => (
+                <li key={course.courseId} className="rounded-lg border p-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="truncate text-sm font-semibold">
+                      {course.title}
+                    </p>
+                    <span className="shrink-0 text-xs font-medium">
+                      {course.completion}%
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {course.completedLessons} of {course.totalLessons} lessons complete
+                  </p>
+                  <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-muted">
+                    <div
+                      className="h-full rounded-full bg-primary"
+                      style={{ width: `${course.completion}%` }}
+                    />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-4 rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
+              Enroll in a course to see lesson completion here.
+            </p>
+          )}
+        </section>
+
+        <section className="rounded-xl border bg-card p-6 shadow-card">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-semibold uppercase text-muted-foreground">
+                Timed practice
+              </p>
+              <h2 className="mt-1 text-lg font-bold">Mock exam history</h2>
+            </div>
+            <Button asChild variant="outline" size="sm">
+              <Link href="/mock">Start a mock</Link>
+            </Button>
+          </div>
+          {analytics.mockExams.length ? (
+            <ul className="mt-4 divide-y">
+              {analytics.mockExams.map((exam) => (
+                <li
+                  key={exam.id}
+                  className="flex items-center justify-between gap-3 py-3"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium">{exam.title}</p>
+                    <time
+                      className="mt-1 block text-xs text-muted-foreground"
+                      dateTime={exam.startedAt}
+                    >
+                      {new Intl.DateTimeFormat(undefined, {
+                        dateStyle: 'medium',
+                      }).format(new Date(exam.startedAt))}
+                    </time>
+                  </div>
+                  <span className="shrink-0 text-sm font-semibold">
+                    {exam.score ?? 0}/{exam.totalQuestions}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-4 rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
+              Submitted mock exams will appear here.
+            </p>
+          )}
+        </section>
+      </div>
+    </main>
   );
 }

@@ -1,0 +1,589 @@
+import { GraphQLError } from 'graphql';
+import { requireAdmin, requireUser, type LearningContext } from '../../learning.resolvers.js';
+
+type CourseInput = {
+  title: string;
+  slug: string;
+  description?: string;
+  thumbnail?: string;
+  level?: string;
+  price?: number;
+  currency?: string;
+  isFeatured?: boolean;
+};
+
+type ModuleInput = {
+  title: string;
+  description?: string;
+  position?: number;
+  isPublished?: boolean;
+};
+
+type LessonInput = {
+  title: string;
+  slug?: string;
+  description?: string;
+  type?: string;
+  content?: string;
+  videoUrl?: string;
+  duration?: number;
+  isFreePreview?: boolean;
+  isPublished?: boolean;
+};
+
+function generateSlug(title: string): string {
+  return title
+    .toLowerCase()
+    .trim()
+    .replace(/[^\w\s-]/g, '')
+    .replace(/[\s_-]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+export const courseResolvers = {
+  Query: {
+    // Student queries
+    publishedCourses: (_parent: unknown, _args: unknown, context: LearningContext) =>
+      context.prisma.course.findMany({
+        where: { status: 'PUBLISHED' },
+        include: { instructor: true },
+        orderBy: [{ isFeatured: 'desc' }, { publishedAt: 'desc' }],
+      }),
+
+    courseBySlug: async (
+      _parent: unknown,
+      { slug }: { slug: string },
+      context: LearningContext,
+    ) => {
+      const course = await context.prisma.course.findFirst({
+        where: { slug, status: 'PUBLISHED' },
+        include: {
+          instructor: true,
+          modules: {
+            where: { isPublished: true },
+            orderBy: { position: 'asc' },
+            include: {
+              lessons: {
+                where: { isPublished: true },
+                orderBy: { position: 'asc' },
+              },
+            },
+          },
+        },
+      });
+
+      if (!course) {
+        throw new GraphQLError('Course not found', {
+          extensions: { code: 'NOT_FOUND' },
+        });
+      }
+
+      return course;
+    },
+
+    lessonBySlug: async (
+      _parent: unknown,
+      { courseSlug, lessonSlug }: { courseSlug: string; lessonSlug: string },
+      context: LearningContext,
+    ) => {
+      const user = requireUser(context.user);
+
+      const lesson = await context.prisma.lesson.findFirst({
+        where: {
+          slug: lessonSlug,
+          module: {
+            course: {
+              slug: courseSlug,
+              status: 'PUBLISHED',
+            },
+          },
+        },
+        include: {
+          module: {
+            include: {
+              course: true,
+              lessons: {
+                where: { isPublished: true },
+                orderBy: { position: 'asc' },
+                select: { id: true, title: true, slug: true, position: true },
+              },
+            },
+          },
+          resources: true,
+          lessonQuestions: {
+            take: 10,
+            include: {
+              question: {
+                include: {
+                  chapterRecord: true,
+                },
+              },
+            },
+          },
+        },
+      });
+
+      if (!lesson || !lesson.isPublished) {
+        throw new GraphQLError('Lesson not found', {
+          extensions: { code: 'NOT_FOUND' },
+        });
+      }
+
+      // Check if user is enrolled or lesson is free preview
+      if (!lesson.isFreePreview) {
+        const enrollment = await context.prisma.enrollment.findUnique({
+          where: {
+            userId_courseId: {
+              userId: user.id,
+              courseId: lesson.module.course.id,
+            },
+          },
+        });
+
+        if (!enrollment) {
+          throw new GraphQLError('Enrollment required', {
+            extensions: { code: 'FORBIDDEN' },
+          });
+        }
+      }
+
+      // Find prev/next lessons
+      const currentPos = lesson.position;
+      const siblings = lesson.module.lessons;
+      const currentIndex = siblings.findIndex((l) => l.id === lesson.id);
+
+      return {
+        ...lesson,
+        relatedQuestions: lesson.lessonQuestions.map((lq) => lq.question),
+        navigation: {
+          prevLesson: currentIndex > 0 ? siblings[currentIndex - 1] : null,
+          nextLesson: currentIndex < siblings.length - 1 ? siblings[currentIndex + 1] : null,
+        },
+      };
+    },
+
+    myLessonProgress: async (
+      _parent: unknown,
+      { lessonId }: { lessonId: string },
+      context: LearningContext,
+    ) => {
+      const user = requireUser(context.user);
+      return context.prisma.lessonProgress.findUnique({
+        where: {
+          userId_lessonId: {
+            userId: user.id,
+            lessonId,
+          },
+        },
+      });
+    },
+
+    // Admin queries
+    adminCourses: (_parent: unknown, _args: unknown, context: LearningContext) => {
+      requireAdmin(context.user);
+      return context.prisma.course.findMany({
+        include: {
+          instructor: true,
+          _count: {
+            select: { modules: true, enrollments: true },
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+      });
+    },
+
+    adminCourseDetail: async (
+      _parent: unknown,
+      { id }: { id: string },
+      context: LearningContext,
+    ) => {
+      requireAdmin(context.user);
+      const course = await context.prisma.course.findUnique({
+        where: { id },
+        include: {
+          instructor: true,
+          modules: {
+            orderBy: { position: 'asc' },
+            include: {
+              lessons: {
+                orderBy: { position: 'asc' },
+              },
+            },
+          },
+        },
+      });
+
+      if (!course) {
+        throw new GraphQLError('Course not found', {
+          extensions: { code: 'NOT_FOUND' },
+        });
+      }
+
+      return course;
+    },
+
+    adminLessonDetail: async (
+      _parent: unknown,
+      { id }: { id: string },
+      context: LearningContext,
+    ) => {
+      requireAdmin(context.user);
+      const lesson = await context.prisma.lesson.findUnique({
+        where: { id },
+        include: {
+          module: {
+            include: {
+              course: true,
+            },
+          },
+          resources: true,
+          lessonQuestions: {
+            include: {
+              question: {
+                include: {
+                  chapterRecord: true,
+                },
+              },
+            },
+            orderBy: { position: 'asc' },
+          },
+        },
+      });
+
+      if (!lesson) {
+        throw new GraphQLError('Lesson not found', {
+          extensions: { code: 'NOT_FOUND' },
+        });
+      }
+
+      return lesson;
+    },
+
+    // Legacy
+    courseCurriculum: (
+      _parent: unknown,
+      { slug }: { slug: string },
+      context: LearningContext,
+    ) =>
+      context.prisma.course.findFirst({
+        where: { slug, status: 'PUBLISHED' },
+        include: {
+          modules: {
+            where: { isPublished: true },
+            orderBy: { position: 'asc' },
+            include: {
+              lessons: {
+                where: { isPublished: true },
+                orderBy: { position: 'asc' },
+              },
+            },
+          },
+        },
+      }),
+    adminCourseCurriculum: (
+      _parent: unknown,
+      { slug }: { slug: string },
+      context: LearningContext,
+    ) => {
+      requireAdmin(context.user);
+      return context.prisma.course.findUnique({
+        where: { slug },
+        include: {
+          modules: {
+            orderBy: { position: 'asc' },
+            include: { lessons: { orderBy: { position: 'asc' } } },
+          },
+        },
+      });
+    },
+  },
+
+  Mutation: {
+    // Progress tracking
+    markLessonComplete: async (
+      _parent: unknown,
+      { lessonId }: { lessonId: string },
+      context: LearningContext,
+    ) => {
+      const user = requireUser(context.user);
+      return context.prisma.lessonProgress.upsert({
+        where: {
+          userId_lessonId: {
+            userId: user.id,
+            lessonId,
+          },
+        },
+        create: {
+          userId: user.id,
+          lessonId,
+          isCompleted: true,
+          completedAt: new Date(),
+          lastAccessedAt: new Date(),
+        },
+        update: {
+          isCompleted: true,
+          completedAt: new Date(),
+          lastAccessedAt: new Date(),
+        },
+      });
+    },
+
+    updateLessonProgress: async (
+      _parent: unknown,
+      { lessonId, position }: { lessonId: string; position: number },
+      context: LearningContext,
+    ) => {
+      const user = requireUser(context.user);
+      return context.prisma.lessonProgress.upsert({
+        where: {
+          userId_lessonId: {
+            userId: user.id,
+            lessonId,
+          },
+        },
+        create: {
+          userId: user.id,
+          lessonId,
+          lastPosition: position,
+          lastAccessedAt: new Date(),
+        },
+        update: {
+          lastPosition: position,
+          lastAccessedAt: new Date(),
+        },
+      });
+    },
+
+    // Course management
+    createCourse: async (
+      _parent: unknown,
+      { input }: { input: CourseInput },
+      context: LearningContext,
+    ) => {
+      const user = requireAdmin(context.user);
+      return context.prisma.course.create({
+        data: {
+          title: input.title,
+          slug: input.slug || generateSlug(input.title),
+          description: input.description,
+          thumbnail: input.thumbnail,
+          level: input.level || 'BEGINNER',
+          price: input.price || 0,
+          currency: input.currency || 'NPR',
+          isFeatured: input.isFeatured || false,
+          instructorId: user.id,
+        },
+      });
+    },
+
+    updateCourse: async (
+      _parent: unknown,
+      { id, input }: { id: string; input: CourseInput },
+      context: LearningContext,
+    ) => {
+      requireAdmin(context.user);
+      return context.prisma.course.update({
+        where: { id },
+        data: {
+          title: input.title,
+          slug: input.slug,
+          description: input.description,
+          thumbnail: input.thumbnail,
+          level: input.level,
+          price: input.price,
+          currency: input.currency,
+          isFeatured: input.isFeatured,
+        },
+      });
+    },
+
+    deleteCourse: async (
+      _parent: unknown,
+      { id }: { id: string },
+      context: LearningContext,
+    ) => {
+      requireAdmin(context.user);
+      await context.prisma.course.delete({ where: { id } });
+      return true;
+    },
+
+    publishCourse: async (
+      _parent: unknown,
+      { id }: { id: string },
+      context: LearningContext,
+    ) => {
+      requireAdmin(context.user);
+      return context.prisma.course.update({
+        where: { id },
+        data: {
+          status: 'PUBLISHED',
+          publishedAt: new Date(),
+        },
+      });
+    },
+
+    // Module management
+    createModule: async (
+      _parent: unknown,
+      { courseId, input }: { courseId: string; input: ModuleInput },
+      context: LearningContext,
+    ) => {
+      requireAdmin(context.user);
+
+      // Get max position
+      const maxPosition = await context.prisma.courseModule.aggregate({
+        where: { courseId },
+        _max: { position: true },
+      });
+
+      return context.prisma.courseModule.create({
+        data: {
+          courseId,
+          title: input.title,
+          description: input.description,
+          position: input.position ?? (maxPosition._max.position ?? -1) + 1,
+          isPublished: input.isPublished ?? false,
+        },
+      });
+    },
+
+    updateModule: async (
+      _parent: unknown,
+      { id, input }: { id: string; input: ModuleInput },
+      context: LearningContext,
+    ) => {
+      requireAdmin(context.user);
+      return context.prisma.courseModule.update({
+        where: { id },
+        data: {
+          title: input.title,
+          description: input.description,
+          isPublished: input.isPublished,
+        },
+      });
+    },
+
+    deleteModule: async (
+      _parent: unknown,
+      { id }: { id: string },
+      context: LearningContext,
+    ) => {
+      requireAdmin(context.user);
+      await context.prisma.courseModule.delete({ where: { id } });
+      return true;
+    },
+
+    reorderModules: async (
+      _parent: unknown,
+      { courseId, moduleIds }: { courseId: string; moduleIds: string[] },
+      context: LearningContext,
+    ) => {
+      requireAdmin(context.user);
+
+      await context.prisma.$transaction(
+        moduleIds.map((moduleId, index) =>
+          context.prisma.courseModule.update({
+            where: { id: moduleId },
+            data: { position: index },
+          }),
+        ),
+      );
+
+      return true;
+    },
+
+    // Lesson management
+    createLesson: async (
+      _parent: unknown,
+      { moduleId, input }: { moduleId: string; input: LessonInput },
+      context: LearningContext,
+    ) => {
+      requireAdmin(context.user);
+
+      // Get max position
+      const maxPosition = await context.prisma.lesson.aggregate({
+        where: { moduleId },
+        _max: { position: true },
+      });
+
+      return context.prisma.lesson.create({
+        data: {
+          moduleId,
+          title: input.title,
+          slug: input.slug || generateSlug(input.title),
+          description: input.description,
+          type: input.type || 'ARTICLE',
+          content: input.content,
+          videoUrl: input.videoUrl,
+          duration: input.duration ?? 0,
+          position: (maxPosition._max.position ?? -1) + 1,
+          isFreePreview: input.isFreePreview ?? false,
+          isPublished: input.isPublished ?? false,
+        },
+      });
+    },
+
+    updateLesson: async (
+      _parent: unknown,
+      { id, input }: { id: string; input: LessonInput },
+      context: LearningContext,
+    ) => {
+      requireAdmin(context.user);
+      return context.prisma.lesson.update({
+        where: { id },
+        data: {
+          title: input.title,
+          slug: input.slug,
+          description: input.description,
+          type: input.type,
+          content: input.content,
+          videoUrl: input.videoUrl,
+          duration: input.duration,
+          isFreePreview: input.isFreePreview,
+          isPublished: input.isPublished,
+        },
+      });
+    },
+
+    deleteLesson: async (
+      _parent: unknown,
+      { id }: { id: string },
+      context: LearningContext,
+    ) => {
+      requireAdmin(context.user);
+      await context.prisma.lesson.delete({ where: { id } });
+      return true;
+    },
+
+    reorderLessons: async (
+      _parent: unknown,
+      { moduleId, lessonIds }: { moduleId: string; lessonIds: string[] },
+      context: LearningContext,
+    ) => {
+      requireAdmin(context.user);
+
+      await context.prisma.$transaction(
+        lessonIds.map((lessonId, index) =>
+          context.prisma.lesson.update({
+            where: { id: lessonId },
+            data: { position: index },
+          }),
+        ),
+      );
+
+      return true;
+    },
+
+    publishLesson: async (
+      _parent: unknown,
+      { id }: { id: string },
+      context: LearningContext,
+    ) => {
+      requireAdmin(context.user);
+      return context.prisma.lesson.update({
+        where: { id },
+        data: { isPublished: true },
+      });
+    },
+  },
+};

@@ -3,9 +3,10 @@
 import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Pencil, Plus, ShieldCheck, Trash2 } from 'lucide-react';
+import Link from 'next/link';
+import { Archive, ArchiveRestore, Pencil, Plus, ShieldCheck, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { learningOptions, optionsOf, type Question } from '@/lib/learning';
+import { archiveQuestion, learningOptions, optionsOf, type Question } from '@/lib/learning';
 import { saveQuestion, deleteQuestion, saveChapter, deleteChapter, type QuestionInput, type ChapterInput } from '@/lib/admin.functions';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -28,8 +29,8 @@ const emptyQuestion = (): QuestionInput => ({
 function questionToInput(q: Question): QuestionInput {
   return {
     id: q.id, subject: q.subject, chapter: q.chapter, difficulty: q.difficulty, stem: q.stem,
-    options: [...optionsOf(q), '', '', '', ''].slice(0, 4), correct_index: q.correct_index,
-    explanation: q.explanation, visual_prompt: '', provenance: q.provenance === 'verified' ? 'verified' : 'sample',
+    options: [...optionsOf(q), '', '', '', ''].slice(0, 4), correct_index: q.correct_index ?? 0,
+    explanation: q.explanation ?? '', visual_prompt: '', provenance: q.provenance === 'verified' ? 'verified' : 'sample',
     source_title: q.source_title, source_url: q.source_url, source_year: q.source_year, source_notes: q.source_notes,
   };
 }
@@ -59,6 +60,14 @@ export default function Admin() {
     onSuccess: () => { toast.success('Question deleted.'); refresh(); },
     onError,
   });
+  const archiveMut = useMutation({
+    mutationFn: (q: Question) => archiveQuestion(q.id, !q.is_archived),
+    onSuccess: (_result, q) => {
+      toast.success(q.is_archived ? 'Question restored.' : 'Question archived.');
+      refresh();
+    },
+    onError,
+  });
   const saveChapterMut = useMutation({
     mutationFn: (c: ChapterInput) => saveChapter({ data: c }),
     onSuccess: () => { toast.success('Chapter saved.'); setEditingChapter(null); refresh(); },
@@ -84,6 +93,36 @@ export default function Admin() {
             paper has genuinely been checked — students rely on that label being honest.
           </p>
         </div>
+      </div>
+
+      <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <Link
+          href="/admin/content-courses"
+          className="rounded-xl border bg-card p-4 transition-colors hover:bg-muted/60"
+        >
+          <p className="font-semibold">Learning Content</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Create and manage courses, modules and theory lessons.
+          </p>
+        </Link>
+        <Link
+          href="/admin/courses"
+          className="rounded-xl border bg-card p-4 transition-colors hover:bg-muted/60"
+        >
+          <p className="font-semibold">Course catalog</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Add, edit, publish or remove entrance programs.
+          </p>
+        </Link>
+        <Link
+          href="/admin/syllabus"
+          className="rounded-xl border bg-card p-4 transition-colors hover:bg-muted/60"
+        >
+          <p className="font-semibold">Entrance syllabus</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Manage syllabus groups, subjects and topics.
+          </p>
+        </Link>
       </div>
 
       <Tabs defaultValue="questions" className="mt-8">
@@ -113,6 +152,7 @@ export default function Admin() {
                       <Badge variant="secondary">{q.subject}</Badge>
                       <Badge variant="outline">{q.chapter}</Badge>
                       <Badge variant="outline" className="capitalize">{q.difficulty}</Badge>
+                      {q.is_archived && <Badge variant="destructive">Archived</Badge>}
                       {q.provenance === 'verified'
                         ? <Badge className="bg-bio text-bio-foreground">Verified{q.source_year ? ` · ${q.source_year}` : ''}</Badge>
                         : <Badge variant="outline" className="text-muted-foreground">Sample</Badge>}
@@ -124,6 +164,18 @@ export default function Admin() {
                   </div>
                   <div className="flex shrink-0 gap-2">
                     <Button variant="outline" size="icon" aria-label="Edit question" onClick={() => setEditing(questionToInput(q))}><Pencil className="size-4" /></Button>
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      aria-label={q.is_archived ? 'Restore question' : 'Archive question'}
+                      title={q.is_archived ? 'Restore question' : 'Archive question'}
+                      disabled={archiveMut.isPending}
+                      onClick={() => archiveMut.mutate(q)}
+                    >
+                      {q.is_archived
+                        ? <ArchiveRestore className="size-4" />
+                        : <Archive className="size-4" />}
+                    </Button>
                     <AlertDialog>
                       <AlertDialogTrigger asChild>
                         <Button variant="outline" size="icon" aria-label="Delete question"><Trash2 className="size-4 text-destructive" /></Button>

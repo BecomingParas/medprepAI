@@ -1,6 +1,8 @@
 import { prisma } from '../src/lib/prisma.js';
 import { syllabusGroups } from '@sass-project/shared/entrance-syllabus-data';
-import { User } from '../src/generated/prisma/client.js';
+import { courseCatalogSeedPrograms } from '@sass-project/shared/course-catalog-data';
+import { Prisma, User } from '../src/generated/prisma/client.js';
+import { seedCourses } from './seed-courses.js';
 
 async function seedSuperadmin(): Promise<User> {
   const email = process.env.BOOTSTRAP_SUPERADMIN_EMAIL?.trim().toLowerCase();
@@ -100,8 +102,44 @@ async function seedMbbSyllabus(instructorId: string) {
   }
 }
 
+async function seedCourseCatalog() {
+  for (const [position, program] of courseCatalogSeedPrograms.entries()) {
+    await prisma.catalogProgram.upsert({
+      where: { slug: program.slug },
+      create: {
+        ...program,
+        position,
+        isPublished: true,
+      },
+      update: {},
+    });
+  }
+}
+
+async function seedEntranceSyllabus() {
+  for (const [groupNumber, syllabus] of Object.entries(syllabusGroups)) {
+    await prisma.entranceSyllabusGroup.upsert({
+      where: { groupNumber: Number(groupNumber) },
+      create: {
+        groupNumber: Number(groupNumber),
+        title: syllabus.title,
+        programs: syllabus.programs,
+        subjects: syllabus.subjects as Prisma.InputJsonValue,
+        position: Number(groupNumber) - 1,
+        isPublished: true,
+      },
+      update: {},
+    });
+  }
+}
+
 seedSuperadmin()
-  .then((admin) => seedMbbSyllabus(admin.id))
+  .then(async (admin) => {
+    await seedMbbSyllabus(admin.id);
+    await seedCourseCatalog();
+    await seedEntranceSyllabus();
+    await seedCourses(admin.id);
+  })
   .catch((error: unknown) => {
     console.error('Database bootstrap seed failed.', error);
     process.exitCode = 1;

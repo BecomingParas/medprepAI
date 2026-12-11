@@ -16,11 +16,16 @@
       "import": "./src/lib/entrance-syllabus-data.ts",
       "default": "./src/lib/entrance-syllabus-data.ts"
     },
+    "./course-catalog-data": {
+      "types": "./src/lib/course-catalog-data.ts",
+      "import": "./src/lib/course-catalog-data.ts",
+      "default": "./src/lib/course-catalog-data.ts"
+    },
     "./package.json": "./package.json"
   },
   "dependencies": {
     "pino": "^9.5.0",
-    "pino-pretty": "^14.1.0",
+    "pino-pretty": "^13.0.0",
     "zod": "^4.6.5"
   }
 }

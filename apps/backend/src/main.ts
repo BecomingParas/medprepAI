@@ -8,7 +8,7 @@ import 'dotenv/config';
 import { ApolloServer } from '@apollo/server';
 import { ApolloServerPluginDrainHttpServer } from '@apollo/server/plugin/drainHttpServer';
 import { expressMiddleware } from '@as-integrations/express5';
-import { learningTypeDefs, todoTypeDefs } from '@sass-project/contracts';
+import { coursesTypeDefs, learningTypeDefs, todoTypeDefs } from '@sass-project/contracts';
 import { getAuth } from '@sass-project/auth';
 import { prisma } from '@sass-project/database';
 import express from 'express';
@@ -22,7 +22,15 @@ import {
 import { createServer, type IncomingHttpHeaders } from 'http';
 import * as path from 'path';
 import { learningResolvers } from './learning.resolvers.js';
+import { analyticsResolvers } from './features/analytics/analytics.resolvers.js';
+import { attemptsResolvers } from './features/attempts/attempts.resolvers.js';
+import { courseResolvers } from './features/courses/courses.resolvers.js';
+import { examinationResolvers } from './features/examinations/examinations.resolvers.js';
+import { lessonResolvers } from './features/lessons/lessons.resolvers.js';
+import { preferencesResolvers } from './features/preferences/preferences.resolvers.js';
+import { studySessionResolvers } from './features/study-sessions/study-sessions.resolvers.js';
 import { todoResolvers } from './todo.resolvers.js';
+import { PaymentsService } from './payments/payments.service.js';
 
 const app = express();
 
@@ -53,6 +61,143 @@ const assetsPath =
     : path.join(__dirname, 'assets');
 
 app.use('/assets', express.static(assetsPath));
+
+// Initialize payment services
+const paymentsService = new PaymentsService();
+
+// Payment routes
+app.post('/api/payments/initiate', express.json(), async (req, res) => {
+  try {
+    // TODO: Get real userId from JWT token when auth is integrated
+    const userId = req.body.userId || req.query.userId;
+    
+    if (!userId) {
+      return res.status(401).json({ error: 'User ID required' });
+    }
+
+    const result = await paymentsService.initiatePayment(userId as string, req.body);
+    res.json(result);
+  } catch (error: any) {
+    console.error('Payment initiation error:', error);
+    res.status(400).json({ error: error.message });
+  }
+});
+
+app.get('/api/payments/verify', async (req, res) => {
+  try {
+    const result = await paymentsService.verifyPayment(req.query as any);
+    res.json(result);
+  } catch (error: any) {
+    console.error('Payment verification error:', error);
+    res.status(400).json({ error: error.message });
+  }
+});
+
+app.get('/api/payments/:id', async (req, res) => {
+  try {
+    const userId = req.query.userId as string;
+    
+    if (!userId) {
+      return res.status(401).json({ error: 'User ID required' });
+    }
+
+    const payment = await paymentsService.getPayment(req.params.id, userId);
+    res.json(payment);
+  } catch (error: any) {
+    console.error('Get payment error:', error);
+    res.status(400).json({ error: error.message });
+  }
+});
+
+// Subscription routes
+app.post('/api/subscriptions', express.json(), async (req, res) => {
+  try {
+    const userId = req.body.userId || req.query.userId;
+    
+    if (!userId) {
+      return res.status(401).json({ error: 'User ID required' });
+    }
+
+    const { plan = 'BASIC' } = req.body;
+
+    // Check if user exists, if not create one
+    let user = await prisma.user.findUnique({ where: { id: userId } });
+    
+    if (!user) {
+      user = await prisma.user.create({
+        data: {
+          id: userId,
+          email: req.body.email || `${userId}@medprep.com`,
+          name: req.body.name || 'User',
+        }
+      });
+      console.log('Created new user:', user.id);
+    }
+
+    // Calculate dates
+    const startDate = new Date();
+    const endDate = new Date();
+    endDate.setMonth(endDate.getMonth() + 1); // 1 month subscription
+
+    // Define prices for each plan
+    const planPrices = {
+      FREE: 0,
+      BASIC: 499,
+      PRO: 999,
+      COMPLETE: 1499,
+      ULTIMATE: 2499,
+      AI_TUTOR_ADDON: 299,
+    };
+
+    const priceNPR = planPrices[plan] || planPrices.BASIC;
+
+    // Create subscription
+    const subscription = await prisma.subscription.create({
+      data: {
+        userId,
+        plan,
+        status: 'TRIAL', // Using TRIAL as initial status
+        startDate,
+        endDate,
+        priceNPR,
+        currency: 'NPR',
+      }
+    });
+
+    console.log('Subscription created:', subscription.id);
+
+    res.json({
+      success: true,
+      subscription,
+      message: 'Subscription created. Proceed to payment.',
+    });
+  } catch (error: any) {
+    console.error('Create subscription error:', error);
+    res.status(400).json({ error: error.message });
+  }
+});
+
+app.get('/api/subscriptions/:userId', async (req, res) => {
+  try {
+    const { userId } = req.params;
+
+    const subscriptions = await prisma.subscription.findMany({
+      where: { userId },
+      orderBy: { createdAt: 'desc' },
+      include: {
+        payments: {
+          orderBy: { createdAt: 'desc' },
+          take: 5,
+        }
+      }
+    });
+
+    res.json(subscriptions);
+  } catch (error: any) {
+    console.error('Get subscriptions error:', error);
+    res.status(400).json({ error: error.message });
+  }
+});
 
 const allowedOrigins = new Set(
   (
@@ -211,10 +356,25 @@ app.get('/api', (req, res) => {
 const httpServer = createServer(app);
 
 const graphqlServer = new ApolloServer({
-  typeDefs: [todoTypeDefs, learningTypeDefs],
+  typeDefs: [todoTypeDefs, learningTypeDefs, coursesTypeDefs],
   resolvers: {
-    Query: { ...todoResolvers.Query, ...learningResolvers.Query },
-    Mutation: { ...todoResolvers.Mutation, ...learningResolvers.Mutation },
+    Query: {
+      ...todoResolvers.Query,
+      ...learningResolvers.Query,
+      ...courseResolvers.Query,
+      ...attemptsResolvers.Query,
+      ...analyticsResolvers.Query,
+    },
+    Mutation: {
+      ...todoResolvers.Mutation,
+      ...learningResolvers.Mutation,
+      ...courseResolvers.Mutation,
+      ...lessonResolvers.Mutation,
+      ...preferencesResolvers.Mutation,
+      ...attemptsResolvers.Mutation,
+      ...studySessionResolvers.Mutation,
+      ...examinationResolvers.Mutation,
+    },
     Todo: todoResolvers.Todo,
     LearningQuestion: learningResolvers.LearningQuestion,
     LearningAttempt: learningResolvers.LearningAttempt,
