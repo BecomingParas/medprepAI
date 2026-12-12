@@ -36,12 +36,24 @@ export class PaymentsService {
       throw new Error('Unauthorized subscription access');
     }
 
+    // **SECURITY**: Use server-side pricing from subscription, never trust client
+    const serverAmount = parseFloat(subscription.priceNPR.toString());
+
+    // Validate client amount matches (if provided)
+    if (dto.amount && Math.abs(dto.amount - serverAmount) > 0.01) {
+      this.error(
+        `Amount mismatch for subscription ${dto.subscriptionId}: ` +
+          `client sent ${dto.amount}, server expects ${serverAmount}`,
+      );
+      throw new Error('Invalid payment amount');
+    }
+
     // Create payment record
     const payment = await this.prisma.payment.create({
       data: {
         subscriptionId: dto.subscriptionId,
         userId,
-        amount: dto.amount,
+        amount: serverAmount, // Use server-side amount
         currency: 'NPR',
         method: dto.method as any,
         status: 'PENDING',
@@ -50,7 +62,7 @@ export class PaymentsService {
     });
 
     this.log(
-      `Payment initiated: ${payment.id} for user ${userId}, amount: NPR ${dto.amount}`,
+      `Payment initiated: ${payment.id} for user ${userId}, amount: NPR ${serverAmount}`,
     );
 
     // Generate payment URL based on method
@@ -58,7 +70,7 @@ export class PaymentsService {
       case PaymentMethod.ESEWA:
         return this.initiateEsewaPayment(
           payment.id,
-          dto.amount,
+          serverAmount, // Use server-side amount
           dto.taxAmount,
           dto.serviceCharge,
           dto.deliveryCharge,
