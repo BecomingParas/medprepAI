@@ -152,27 +152,7 @@ export default function LearningWorkspace() {
                 {currentTopicQuestions.length > 0 ? (
                   <div className="mt-4 space-y-4">
                     {currentTopicQuestions.slice(0, 5).map((question) => (
-                      <article key={question.id} className="rounded-lg border bg-card p-5">
-                        <p className="text-xs font-medium text-accent">
-                          {question.provenance === 'verified'
-                            ? `Verified · ${question.source_title ?? 'source checked'}${question.source_year ? ` · ${question.source_year}` : ''}`
-                            : 'Sample question'}
-                        </p>
-                        <h3 className="text-sm font-semibold leading-6">{question.stem}</h3>
-                        <p className="mt-2 text-sm leading-6 text-muted-foreground">
-                          {question.explanation}
-                        </p>
-                        {question.provenance === 'verified' && question.source_url && (
-                          <a
-                            href={question.source_url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="mt-3 inline-block text-xs text-accent underline"
-                          >
-                            View question source
-                          </a>
-                        )}
-                      </article>
+                      <QuestionReview key={question.id} q={question} />
                     ))}
                   </div>
                 ) : (

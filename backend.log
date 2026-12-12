@@ -1,0 +1,98 @@
+nohup: ignoring input
+yarn run v1.22.22
+$ nx dev backend
+
+[7m[1m[36m NX [39m[22m[27m  [36mRunning target [1mdev[22m for project @sass-project/backend and [1m1[22m task it depends on:[39m
+
+[2m[36m[39m[22m
+
+[2m> [22m[2mnx run[22m @sass-project/backend:build
+
+[2m> [22mwebpack-cli build
+
+webpack compiled [1m[32msuccessfully[39m[22m (09637bfc6127ed0e)
+
+[2m> [22m[2mnx run[22m @sass-project/backend:dev:development
+
+[2m> [22m[2mnx run[22m @sass-project/backend:build:development
+[2m> [22mwebpack-cli build
+webpack compiled [1m[32msuccessfully[39m[22m (09637bfc6127ed0e)
+[2m[32m[39m[22m
+[7m[1m[32m NX [39m[22m[27m  [32mSuccessfully ran target [1mbuild[22m for project @sass-project/backend[39m
+[7m[1m[33m NX [39m[22m[27m  [33mNx detected a flaky task[39m
+  @sass-project/backend:build:development
+Flaky tasks can disrupt your CI pipeline. Automatically retry them with Nx Cloud. Learn more at https://nx.dev/ci/features/flaky-tasks
+  Run duration:      10.8s
+  Cache:             0/1 hit (0%)
+  Critical path:     10.6s (1 task)
+  Recoverable time:  <1ms
+[1m[31mDebugger listening on ws://localhost:9229/845f5f80-881a-4ef5-adc6-c5aac978b9e9
+Debugger listening on ws://localhost:9229/845f5f80-881a-4ef5-adc6-c5aac978b9e9
+For help, see: https://nodejs.org/en/docs/inspector
+[39m[22m
+[EsewaService] Initialized in development mode with merchant: EPAYTEST
+[1m[31m(node:6908) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+[39m[22m
+GraphQL API ready at http://localhost:3333/graphql
+[1m[31m[2m2026-12-12T07:15:24.585Z[0m [33mWARN[0m [1m[Better Auth]:[0m User not found
+[39m[22m
+POST /api/auth/sign-in/email 401 230ms
+[1m[31m[2m2026-12-12T07:15:25.665Z[0m [31mERROR[0m [1m[Better Auth]:[0m Failed to run background task: Error: Invalid login: 525 5.7.1 Unauthorized IP address
+    at SMTPConnection._formatError [90m(C:\Users\paras\OneDrive\Desktop\project\medprepAI\[31mnode_modules\[4mnodemailer[24m\lib\smtp-connection\index.js:814:19[90m)[31m
+    at SMTPConnection._actionAUTHComplete [90m(C:\Users\paras\OneDrive\Desktop\project\medprepAI\[31mnode_modules\[4mnodemailer[24m\lib\smtp-connection\index.js:1622:34[90m)[31m
+    at SMTPConnection.<anonymous> [90m(C:\Users\paras\OneDrive\Desktop\project\medprepAI\[31mnode_modules\[4mnodemailer[24m\lib\smtp-connection\index.js:556:26[90m)[31m
+    at SMTPConnection._processResponse [90m(C:\Users\paras\OneDrive\Desktop\project\medprepAI\[31mnode_modules\[4mnodemailer[24m\lib\smtp-connection\index.js:998:20[90m)[31m
+    at SMTPConnection._onData [90m(C:\Users\paras\OneDrive\Desktop\project\medprepAI\[31mnode_modules\[4mnodemailer[24m\lib\smtp-connection\index.js:774:14[90m)[31m
+    at TLSSocket.SMTPConnection._onSocketData [90m(C:\Users\paras\OneDrive\Desktop\project\medprepAI\[31mnode_modules\[4mnodemailer[24m\lib\smtp-connection\index.js:195:44[90m)[31m
+[90m    at TLSSocket.emit (node:events:509:28)[31m
+[90m    at addChunk (node:internal/streams/readable:563:12)[31m
+[90m    at readableAddChunkPushByteMode (node:internal/streams/readable:514:3)[31m
+[90m    at TLSSocket.Readable.push (node:internal/streams/readable:394:5)[31m {
+  code: [32m'EAUTH'[31m,
+  response: [32m'525 5.7.1 Unauthorized IP address'[31m,
+  responseCode: [33m525[31m,
+  command: [32m'AUTH PLAIN'[31m
+}
+[39m[22m
+POST /api/auth/sign-up/email 200 949ms
+POST /api/auth/sign-in/email 200 65ms
+GET /api/auth/session 404 2ms
+POST /api/auth/sign-in/email 200 65ms
+GET /api/auth/session 404 1ms
+POST /api/subscriptions 400 142ms
+POST /api/subscriptions 400 25ms
+[1m[31m[2m2026-12-12T07:17:20.777Z[0m [31mERROR[0m [1m[Better Auth]:[0m Failed to run background task: Error: Invalid login: 525 5.7.1 Unauthorized IP address
+    at SMTPConnection._formatError [90m(C:\Users\paras\OneDrive\Desktop\project\medprepAI\[31mnode_modules\[4mnodemailer[24m\lib\smtp-connection\index.js:814:19[90m)[31m
+    at SMTPConnection._actionAUTHComplete [90m(C:\Users\paras\OneDrive\Desktop\project\medprepAI\[31mnode_modules\[4mnodemailer[24m\lib\smtp-connection\index.js:1622:34[90m)[31m
+    at SMTPConnection.<anonymous> [90m(C:\Users\paras\OneDrive\Desktop\project\medprepAI\[31mnode_modules\[4mnodemailer[24m\lib\smtp-connection\index.js:556:26[90m)[31m
+    at SMTPConnection._processResponse [90m(C:\Users\paras\OneDrive\Desktop\project\medprepAI\[31mnode_modules\[4mnodemailer[24m\lib\smtp-connection\index.js:998:20[90m)[31m
+    at SMTPConnection._onData [90m(C:\Users\paras\OneDrive\Desktop\project\medprepAI\[31mnode_modules\[4mnodemailer[24m\lib\smtp-connection\index.js:774:14[90m)[31m
+    at TLSSocket.SMTPConnection._onSocketData [90m(C:\Users\paras\OneDrive\Desktop\project\medprepAI\[31mnode_modules\[4mnodemailer[24m\lib\smtp-connection\index.js:195:44[90m)[31m
+[90m    at TLSSocket.emit (node:events:509:28)[31m
+[90m    at addChunk (node:internal/streams/readable:563:12)[31m
+[90m    at readableAddChunkPushByteMode (node:internal/streams/readable:514:3)[31m
+[90m    at TLSSocket.Readable.push (node:internal/streams/readable:394:5)[31m {
+  code: [32m'EAUTH'[31m,
+  response: [32m'525 5.7.1 Unauthorized IP address'[31m,
+  responseCode: [33m525[31m,
+  command: [32m'AUTH PLAIN'[31m
+}
+[39m[22m
+POST /api/auth/sign-up/email 200 626ms
+POST /api/auth/sign-in/email 200 56ms
+[Subscription] Created: c25749dc-b4fc-4dc9-9d87-e2fca97912cd
+[Audit] {"timestamp":"2026-12-12T07:17:21.012Z","userId":"Z83vXAfJ7BV7WEUonC7GUTJSYSmpJssO","eventType":"SUBSCRIPTION_CREATED","subscriptionId":"c25749dc-b4fc-4dc9-9d87-e2fca97912cd","plan":"BASIC","amount":499}
+POST /api/subscriptions 200 21ms
+[PaymentsService] Payment initiated: 994c5efd-01e1-4c62-b801-2eff263a6eee for user Z83vXAfJ7BV7WEUonC7GUTJSYSmpJssO, amount: NPR 499
+[EsewaService] Payment initiated for transaction: 994c5efd-01e1-4c62-b801-2eff263a6eee, amount: NPR 499
+[Payment] Initiated: 994c5efd-01e1-4c62-b801-2eff263a6eee
+[Audit] {"timestamp":"2026-12-12T07:17:21.486Z","userId":"Z83vXAfJ7BV7WEUonC7GUTJSYSmpJssO","eventType":"PAYMENT_INITIATED","paymentId":"994c5efd-01e1-4c62-b801-2eff263a6eee","subscriptionId":"c25749dc-b4fc-4dc9-9d87-e2fca97912cd","amount":499,"method":"ESEWA"}
+POST /api/payments/initiate 200 69ms
+[EsewaService] Payment initiated for transaction: 994c5efd-01e1-4c62-b801-2eff263a6eee, amount: NPR 499
+[Payment] Resuming existing payment: 994c5efd-01e1-4c62-b801-2eff263a6eee
+POST /api/payments/initiate 200 24ms
+GET /api/payments/994c5efd-01e1-4c62-b801-2eff263a6eee 200 37ms
+GET /api/subscriptions 200 29ms
+POST /api/subscriptions 429 3ms
+GET /api/subscriptions 401 2ms

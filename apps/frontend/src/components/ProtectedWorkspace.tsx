@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { useRouter } from 'next/navigation';
 import { LearningShell } from '@/components/LearningShell';
 import { useAuth } from '@/hooks/useAuth';
+import { isPublicStudyRoute } from '@/config/learning-navigation';
 
 function WorkspaceLoading() {
   return (
@@ -28,13 +29,7 @@ export function ProtectedWorkspace({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
   const pathname = usePathname();
   const router = useRouter();
-  const isPublicStudyPage = [
-    '/lessons',
-    '/practice',
-    '/mock',
-    '/past-papers',
-    '/tutor',
-  ].includes(pathname);
+  const isPublicStudyPage = isPublicStudyRoute(pathname);
   const requiresAuthentication = !isPublicStudyPage;
 
   useEffect(() => {
@@ -44,7 +39,7 @@ export function ProtectedWorkspace({ children }: { children: ReactNode }) {
   }, [loading, requiresAuthentication, router, user]);
 
   if (requiresAuthentication && (loading || !user)) return <WorkspaceLoading />;
-  if (isPublicStudyPage) {
+  if (isPublicStudyPage && !user) {
     return <Suspense fallback={<WorkspaceLoading />}>{children}</Suspense>;
   }
 

@@ -1,130 +1,221 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { useSuspenseQuery } from "@tanstack/react-query";
-import { learningOptions, saveAttempt } from "@/lib/learning";
-import { PageHeading } from "@/components/StudyUI";
-import { Clock, ArrowRight, ListChecks, Shuffle, CheckCircle2 } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { ArrowRight, CheckCircle2, Clock, ListChecks, Shuffle } from "lucide-react";
 import { Button } from "@/components/ui/button";
-
-type Q = { id: string; subject: string; stem: string; options: string[]; correct_index: number; explanation: string };
+import { PageHeading } from "@/components/StudyUI";
+import {
+  startMockExam,
+  submitMockExam,
+  type MockExamResult,
+  type StartedMockExam,
+} from "@/lib/learning";
 
 export default function MockPage() {
-  const { data } = useSuspenseQuery(learningOptions());
-  const [qs, setQs] = useState<Q[] | null>(null);
+  const queryClient = useQueryClient();
+  const [exam, setExam] = useState<StartedMockExam | null>(null);
   const [answers, setAnswers] = useState<Record<string, number>>({});
+  const [result, setResult] = useState<MockExamResult | null>(null);
   const [left, setLeft] = useState(0);
-  const [done, setDone] = useState(false);
+  const [starting, setStarting] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
 
-
+  const submit = useCallback(async () => {
+    if (!exam || result || submittingRef.current) return;
+    submittingRef.current = true;
+    setSubmitting(true);
+    try {
+      const submitted = await submitMockExam(
+        exam.attemptId,
+        Object.entries(answers).map(([examQuestionId, selectedIndex]) => ({
+          examQuestionId,
+          selectedIndex,
+        })),
+      );
+      setResult(submitted);
+      void queryClient.invalidateQueries({ queryKey: ["learning"] });
+      void queryClient.invalidateQueries({ queryKey: ["dashboard-analytics"] });
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Could not submit your mock exam.",
+      );
+    } finally {
+      submittingRef.current = false;
+      setSubmitting(false);
+    }
+  }, [answers, exam, queryClient, result]);
 
   useEffect(() => {
-    if (!qs || done) return;
+    if (!exam || result || submitting) return;
     if (left <= 0) {
-      submit();
+      void submit();
       return;
     }
-    const t = setTimeout(() => setLeft((l) => l - 1), 1000);
-    return () => clearTimeout(t);
-  }, [left, qs, done]);
+    const timer = window.setTimeout(() => setLeft((seconds) => seconds - 1), 1000);
+    return () => window.clearTimeout(timer);
+  }, [exam, left, result, submit, submitting]);
 
-  async function start(n: number) {
-    const picked = [...data.questions].sort(() => Math.random() - 0.5).slice(0, n);
-    setQs(picked);
-    setAnswers({});
-    setDone(false);
-    setLeft(picked.length * 60);
-  }
-
-  async function submit() {
-    if (!qs || done) return;
-    setDone(true);
+  async function begin(questionCount: number) {
+    setStarting(true);
     try {
-      await Promise.all(
-        qs.flatMap((q) => {
-          const selectedIndex = answers[q.id];
-          return selectedIndex === undefined ? [] : [saveAttempt(q.id, selectedIndex)];
-        }),
-      );
+      const started = await startMockExam(questionCount);
+      setExam(started);
+      setAnswers({});
+      setResult(null);
+      setLeft(started.durationSeconds);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not save your mock exam.");
+      toast.error(
+        error instanceof Error ? error.message : "Could not start your mock exam.",
+      );
+    } finally {
+      setStarting(false);
     }
   }
 
-  const score = qs?.filter((q) => answers[q.id] === q.correct_index).length ?? 0;
-  const mm = String(Math.floor(left / 60)).padStart(2, "0");
-  const ss = String(left % 60).padStart(2, "0");
+  function reset() {
+    setExam(null);
+    setAnswers({});
+    setResult(null);
+    setLeft(0);
+  }
+
+  const minutes = String(Math.floor(left / 60)).padStart(2, "0");
+  const seconds = String(left % 60).padStart(2, "0");
 
   return (
     <div className="min-h-screen">
-
       <main className="mx-auto max-w-3xl px-5 py-10">
-        {!qs ? (
+        {!exam ? (
           <div>
-            <PageHeading eyebrow="Put your preparation to the test" title="Mock exams" description="Timed, mixed PCB practice with sample questions — one minute per question."/>
-            <div className="mt-8 flex flex-wrap gap-x-8 gap-y-4 border-b pb-7 text-xs text-muted-foreground"><span className="flex items-center gap-2"><Clock className="size-4 text-accent"/>1 minute per question</span><span className="flex items-center gap-2"><Shuffle className="size-4 text-accent"/>Mixed PCB</span><span className="flex items-center gap-2"><CheckCircle2 className="size-4 text-accent"/>Review every answer</span></div>
+            <PageHeading
+              eyebrow="Put your preparation to the test"
+              title="Mock exams"
+              description="Timed, mixed PCB practice using active questions from your question bank."
+            />
+            <div className="mt-8 flex flex-wrap gap-x-8 gap-y-4 border-b pb-7 text-xs text-muted-foreground">
+              <span className="flex items-center gap-2">
+                <Clock className="size-4 text-accent" /> 1 minute per question
+              </span>
+              <span className="flex items-center gap-2">
+                <Shuffle className="size-4 text-accent" /> Mixed PCB
+              </span>
+              <span className="flex items-center gap-2">
+                <CheckCircle2 className="size-4 text-accent" /> Review answers after submission
+              </span>
+            </div>
             <div className="mt-8 grid gap-4 sm:grid-cols-3">
-              {[5, 10, 15].map((n) => (
-                <article key={n} className="flex flex-col rounded-lg border bg-card p-6 shadow-card"><ListChecks className="size-6 text-accent" strokeWidth={1.5}/><h2 className="mt-5 text-lg font-semibold">{n} questions</h2><p className="mt-2 text-xs text-muted-foreground">{n} minutes · Sample questions</p><Button className="mt-6 w-full justify-between" variant={n===10?'default':'outline'} onClick={()=>start(n)}>Start exam <ArrowRight/></Button></article>
+              {[5, 10, 15].map((count) => (
+                <article
+                  key={count}
+                  className="flex flex-col rounded-lg border bg-card p-6 shadow-card"
+                >
+                  <ListChecks className="size-6 text-accent" strokeWidth={1.5} />
+                  <h2 className="mt-5 text-lg font-semibold">{count} questions</h2>
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    {count} minutes · Randomized from active questions
+                  </p>
+                  <Button
+                    className="mt-6 w-full justify-between"
+                    variant={count === 10 ? "default" : "outline"}
+                    disabled={starting}
+                    onClick={() => void begin(count)}
+                  >
+                    {starting ? "Starting…" : "Start exam"} <ArrowRight />
+                  </Button>
+                </article>
               ))}
             </div>
           </div>
         ) : (
           <div>
             <div className="sticky top-[84px] z-10 flex items-center justify-between rounded-lg border bg-card p-4">
-              {done ? (
+              {result ? (
                 <p className="font-display text-2xl font-bold">
-                  Score: {score} / {qs.length}
+                  Score: {result.score} / {result.totalQuestions}
                 </p>
               ) : (
-                <p className={`font-display text-2xl font-bold ${left < 60 ? "text-destructive" : ""}`}>
-                  {mm}:{ss}
+                <p
+                  className={`font-display text-2xl font-bold ${
+                    left < 60 ? "text-destructive" : ""
+                  }`}
+                >
+                  {minutes}:{seconds}
                 </p>
               )}
-              {done ? (
-                <Button onClick={() => setQs(null)}>New exam</Button>
+              {result ? (
+                <Button onClick={reset}>New exam</Button>
               ) : (
-                <Button onClick={submit}>Submit ({Object.keys(answers).length}/{qs.length})</Button>
+                <Button onClick={() => void submit()} disabled={submitting}>
+                  {submitting
+                    ? "Submitting…"
+                    : `Submit (${Object.keys(answers).length}/${exam.questions.length})`}
+                </Button>
               )}
             </div>
             <ol className="mt-6 space-y-6">
-              {qs.map((q, n) => (
-                <li key={q.id} className="rounded-lg border bg-card p-6">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                    Q{n + 1} · {q.subject}
-                  </p>
-                  <p className="mt-2 text-lg font-semibold">{q.stem}</p>
-                  <div className="mt-4 grid gap-2 sm:grid-cols-2">
-                    {q.options.map((o, i) => {
-                      const sel = answers[q.id] === i;
-                      const cls = done
-                        ? i === q.correct_index
-                          ? "border-success bg-success/10"
-                          : sel
-                            ? "border-destructive bg-destructive/10"
-                            : "opacity-60"
-                        : sel
-                          ? "border-primary bg-primary/10"
-                          : "hover:border-primary";
-                      return (
-                        <Button
-                          variant="outline"
-                          aria-pressed={sel}
-                          key={i}
-                          disabled={done}
-                          onClick={() => setAnswers((a) => ({ ...a, [q.id]: i }))}
-                          className={`study-option h-auto min-h-12 justify-start whitespace-normal border px-4 py-3 text-left text-sm ${cls}`}
-                        >
-                          <b className="grid size-6 shrink-0 place-items-center rounded border bg-muted text-xs">{"ABCD"[i]}.</b>
-                          {o}
-                        </Button>
-                      );
-                    })}
-                  </div>
-                  {done && <p className="mt-3 text-sm text-muted-foreground">{q.explanation}</p>}
-                </li>
-              ))}
+              {exam.questions.map((question, index) => {
+                const answer = result?.questions.find(
+                  (entry) => entry.examQuestionId === question.id,
+                );
+                return (
+                  <li key={question.id} className="rounded-lg border bg-card p-6">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      Q{index + 1} · {question.subject} · {question.chapter}
+                    </p>
+                    <p className="mt-2 text-lg font-semibold">{question.stem}</p>
+                    <div className="mt-4 grid gap-2 sm:grid-cols-2">
+                      {question.options.map((option, optionIndex) => {
+                        const selected = answers[question.id] === optionIndex;
+                        const correctAnswer = answer?.correctIndex === optionIndex;
+                        const incorrectSelection =
+                          selected && answer?.isCorrect === false;
+                        const className = result
+                          ? correctAnswer
+                            ? "border-success bg-success/10"
+                            : incorrectSelection
+                              ? "border-destructive bg-destructive/10"
+                              : "opacity-60"
+                          : selected
+                            ? "border-primary bg-primary/10"
+                            : "hover:border-primary";
+                        return (
+                          <Button
+                            variant="outline"
+                            aria-pressed={selected}
+                            key={optionIndex}
+                            disabled={Boolean(result) || submitting}
+                            onClick={() =>
+                              setAnswers((current) => ({
+                                ...current,
+                                [question.id]: optionIndex,
+                              }))
+                            }
+                            className={`study-option h-auto min-h-12 justify-start whitespace-normal border px-4 py-3 text-left text-sm ${className}`}
+                          >
+                            <b className="grid size-6 shrink-0 place-items-center rounded border bg-muted text-xs">
+                              {"ABCD"[optionIndex]}.
+                            </b>
+                            {option}
+                          </Button>
+                        );
+                      })}
+                    </div>
+                    {result && (
+                      <p className="mt-3 text-sm text-muted-foreground">
+                        {answer?.isCorrect === null || answer?.isCorrect === undefined
+                          ? "Not answered."
+                          : answer.isCorrect
+                            ? "Correct. "
+                            : "Incorrect. "}
+                        {answer?.explanation}
+                      </p>
+                    )}
+                  </li>
+                );
+              })}
             </ol>
           </div>
         )}

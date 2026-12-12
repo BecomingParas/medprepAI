@@ -1,0 +1,422 @@
+import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query';
+import {
+  ADMIN_COURSES_QUERY,
+  ADMIN_COURSE_DETAIL_QUERY,
+  ADMIN_LESSON_DETAIL_QUERY,
+  CREATE_COURSE_MUTATION,
+  UPDATE_COURSE_MUTATION,
+  DELETE_COURSE_MUTATION,
+  PUBLISH_COURSE_MUTATION,
+  CREATE_MODULE_MUTATION,
+  UPDATE_MODULE_MUTATION,
+  DELETE_MODULE_MUTATION,
+  REORDER_MODULES_MUTATION,
+  CREATE_LESSON_MUTATION,
+  UPDATE_LESSON_MUTATION,
+  DELETE_LESSON_MUTATION,
+  REORDER_LESSONS_MUTATION,
+  PUBLISH_LESSON_MUTATION,
+  PUBLISHED_COURSES_QUERY,
+  COURSE_DETAIL_QUERY,
+  LESSON_DETAIL_QUERY,
+  MY_LESSON_PROGRESS_QUERY,
+  MARK_LESSON_COMPLETE_MUTATION,
+  UPDATE_LESSON_PROGRESS_MUTATION,
+} from '@sass-project/contracts';
+import { graphqlRequest } from '@/lib/graphql-client';
+
+// Types
+export type CourseLevel = 'BEGINNER' | 'INTERMEDIATE' | 'ADVANCED';
+export type CourseStatus = 'DRAFT' | 'REVIEW' | 'PUBLISHED' | 'ARCHIVED';
+export type LessonType = 'VIDEO' | 'ARTICLE' | 'PDF' | 'QUIZ' | 'LIVE';
+
+export type Course = {
+  id: string;
+  title: string;
+  slug: string;
+  description?: string;
+  thumbnail?: string;
+  level: CourseLevel;
+  status: CourseStatus;
+  price: number;
+  currency: string;
+  isFeatured: boolean;
+  publishedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+  instructor: {
+    id: string;
+    name: string;
+    image?: string;
+  };
+};
+
+export type CourseModule = {
+  id: string;
+  title: string;
+  description?: string;
+  position: number;
+  isPublished: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type Lesson = {
+  id: string;
+  title: string;
+  slug: string;
+  description?: string;
+  type: LessonType;
+  content?: string;
+  videoUrl?: string;
+  duration: number;
+  position: number;
+  isPublished: boolean;
+  isFreePreview: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type CourseWithModules = Course & {
+  modules: (CourseModule & {
+    lessons: Lesson[];
+  })[];
+};
+
+export type LessonDetail = Lesson & {
+  module: CourseModule & {
+    course: {
+      id: string;
+      title: string;
+      slug: string;
+    };
+  };
+  resources: Array<{
+    id: string;
+    title: string;
+    type: string;
+    url: string;
+    fileSize?: number;
+    mimeType?: string;
+  }>;
+  relatedQuestions: Array<{
+    id: string;
+    stem: string;
+    options: string[];
+    difficulty: string;
+    chapterRecord: {
+      subject: string;
+      name: string;
+    };
+  }>;
+  navigation: {
+    prevLesson?: { id: string; title: string; slug: string } | null;
+    nextLesson?: { id: string; title: string; slug: string } | null;
+  };
+};
+
+export type LessonProgress = {
+  id: string;
+  isCompleted: boolean;
+  completedAt?: string;
+  lastPosition: number;
+  lastAccessedAt: string;
+};
+
+export type CourseInput = {
+  title: string;
+  slug?: string;
+  description?: string;
+  thumbnail?: string;
+  level?: CourseLevel;
+  price?: number;
+  currency?: string;
+  isFeatured?: boolean;
+};
+
+export type ModuleInput = {
+  title: string;
+  description?: string;
+  position?: number;
+  isPublished?: boolean;
+};
+
+export type LessonInput = {
+  title: string;
+  slug?: string;
+  description?: string;
+  type?: LessonType;
+  content?: string;
+  videoUrl?: string;
+  duration?: number;
+  isFreePreview?: boolean;
+  isPublished?: boolean;
+};
+
+// Student queries
+export async function getPublishedCourses(): Promise<Course[]> {
+  const result = await graphqlRequest<{ publishedCourses: Course[] }>(PUBLISHED_COURSES_QUERY);
+  return result.publishedCourses;
+}
+
+export const publishedCoursesOptions = () =>
+  queryOptions({
+    queryKey: ['courses', 'published'],
+    queryFn: getPublishedCourses,
+    staleTime: 60_000,
+  });
+
+export async function getCourseBySlug(slug: string): Promise<CourseWithModules> {
+  const result = await graphqlRequest<{ courseBySlug: CourseWithModules }>(
+    COURSE_DETAIL_QUERY,
+    { slug },
+  );
+  return result.courseBySlug;
+}
+
+export const courseDetailOptions = (slug: string) =>
+  queryOptions({
+    queryKey: ['courses', slug],
+    queryFn: () => getCourseBySlug(slug),
+    staleTime: 60_000,
+  });
+
+export async function getLessonBySlug(
+  courseSlug: string,
+  lessonSlug: string,
+): Promise<LessonDetail> {
+  const result = await graphqlRequest<{ lessonBySlug: LessonDetail }>(
+    LESSON_DETAIL_QUERY,
+    { courseSlug, lessonSlug },
+  );
+  return result.lessonBySlug;
+}
+
+export const lessonDetailOptions = (courseSlug: string, lessonSlug: string) =>
+  queryOptions({
+    queryKey: ['lessons', courseSlug, lessonSlug],
+    queryFn: () => getLessonBySlug(courseSlug, lessonSlug),
+    staleTime: 60_000,
+  });
+
+export async function getCourseBySlug(slug: string): Promise<CourseWithModules> {
+  const result = await graphqlRequest<{ courseBySlug: CourseWithModules }>(
+    COURSE_DETAIL_QUERY,
+    { slug },
+  );
+  return result.courseBySlug;
+}
+
+export const courseDetailOptions = (slug: string) =>
+  queryOptions({
+    queryKey: ['courses', 'detail', slug],
+    queryFn: () => getCourseBySlug(slug),
+    staleTime: 60_000,
+  });
+
+export async function getLessonBySlug(
+  courseSlug: string,
+  lessonSlug: string,
+): Promise<LessonDetail> {
+  const result = await graphqlRequest<{ lessonBySlug: LessonDetail }>(
+    LESSON_DETAIL_QUERY,
+    { courseSlug, lessonSlug },
+  );
+  return result.lessonBySlug;
+}
+
+export const lessonDetailOptions = (courseSlug: string, lessonSlug: string) =>
+  queryOptions({
+    queryKey: ['lessons', 'detail', courseSlug, lessonSlug],
+    queryFn: () => getLessonBySlug(courseSlug, lessonSlug),
+    staleTime: 30_000,
+  });
+
+export async function getMyLessonProgress(lessonId: string): Promise<LessonProgress | null> {
+  const result = await graphqlRequest<{ myLessonProgress: LessonProgress | null }>(
+    MY_LESSON_PROGRESS_QUERY,
+    { lessonId },
+  );
+  return result.myLessonProgress;
+}
+
+export const lessonProgressOptions = (lessonId: string) =>
+  queryOptions({
+    queryKey: ['lesson-progress', lessonId],
+    queryFn: () => getMyLessonProgress(lessonId),
+    staleTime: 30_000,
+  });
+
+export async function markLessonComplete(lessonId: string): Promise<LessonProgress> {
+  const result = await graphqlRequest<{ markLessonComplete: LessonProgress }>(
+    MARK_LESSON_COMPLETE_MUTATION,
+    { lessonId },
+  );
+  return result.markLessonComplete;
+}
+
+export async function updateLessonProgress(
+  lessonId: string,
+  position: number,
+): Promise<LessonProgress> {
+  const result = await graphqlRequest<{ updateLessonProgress: LessonProgress }>(
+    UPDATE_LESSON_PROGRESS_MUTATION,
+    { lessonId, position },
+  );
+  return result.updateLessonProgress;
+}
+
+// Admin queries
+export async function getAdminCourses(): Promise<Course[]> {
+  const result = await graphqlRequest<{ adminCourses: Course[] }>(ADMIN_COURSES_QUERY);
+  return result.adminCourses;
+}
+
+export const adminCoursesOptions = () =>
+  queryOptions({
+    queryKey: ['admin', 'courses'],
+    queryFn: getAdminCourses,
+    staleTime: 30_000,
+  });
+
+export async function getAdminCourseDetail(id: string): Promise<CourseWithModules> {
+  const result = await graphqlRequest<{ adminCourseDetail: CourseWithModules }>(
+    ADMIN_COURSE_DETAIL_QUERY,
+    { id },
+  );
+  return result.adminCourseDetail;
+}
+
+export const adminCourseDetailOptions = (id: string) =>
+  queryOptions({
+    queryKey: ['admin', 'courses', id],
+    queryFn: () => getAdminCourseDetail(id),
+    staleTime: 30_000,
+  });
+
+// Hook for course detail
+export function useCourse(id: string) {
+  return useQuery(adminCourseDetailOptions(id));
+}
+
+export async function getAdminLessonDetail(id: string): Promise<LessonDetail> {
+  const result = await graphqlRequest<{ adminLessonDetail: LessonDetail }>(
+    ADMIN_LESSON_DETAIL_QUERY,
+    { id },
+  );
+  return result.adminLessonDetail;
+}
+
+export const adminLessonDetailOptions = (id: string) =>
+  queryOptions({
+    queryKey: ['admin', 'lessons', id],
+    queryFn: () => getAdminLessonDetail(id),
+    staleTime: 30_000,
+  });
+
+// Admin mutations - Course
+export async function createCourse(input: CourseInput): Promise<Course> {
+  const result = await graphqlRequest<{ createCourse: Course }>(
+    CREATE_COURSE_MUTATION,
+    { input },
+  );
+  return result.createCourse;
+}
+
+export async function updateCourse(id: string, input: CourseInput): Promise<Course> {
+  const result = await graphqlRequest<{ updateCourse: Course }>(
+    UPDATE_COURSE_MUTATION,
+    { id, input },
+  );
+  return result.updateCourse;
+}
+
+export async function deleteCourse(id: string): Promise<boolean> {
+  const result = await graphqlRequest<{ deleteCourse: boolean }>(
+    DELETE_COURSE_MUTATION,
+    { id },
+  );
+  return result.deleteCourse;
+}
+
+export async function publishCourse(id: string): Promise<Course> {
+  const result = await graphqlRequest<{ publishCourse: Course }>(
+    PUBLISH_COURSE_MUTATION,
+    { id },
+  );
+  return result.publishCourse;
+}
+
+// Admin mutations - Module
+export async function createModule(courseId: string, input: ModuleInput): Promise<CourseModule> {
+  const result = await graphqlRequest<{ createModule: CourseModule }>(
+    CREATE_MODULE_MUTATION,
+    { courseId, input },
+  );
+  return result.createModule;
+}
+
+export async function updateModule(id: string, input: ModuleInput): Promise<CourseModule> {
+  const result = await graphqlRequest<{ updateModule: CourseModule }>(
+    UPDATE_MODULE_MUTATION,
+    { id, input },
+  );
+  return result.updateModule;
+}
+
+export async function deleteModule(id: string): Promise<boolean> {
+  const result = await graphqlRequest<{ deleteModule: boolean }>(
+    DELETE_MODULE_MUTATION,
+    { id },
+  );
+  return result.deleteModule;
+}
+
+export async function reorderModules(courseId: string, moduleIds: string[]): Promise<boolean> {
+  const result = await graphqlRequest<{ reorderModules: boolean }>(
+    REORDER_MODULES_MUTATION,
+    { courseId, moduleIds },
+  );
+  return result.reorderModules;
+}
+
+// Admin mutations - Lesson
+export async function createLesson(moduleId: string, input: LessonInput): Promise<Lesson> {
+  const result = await graphqlRequest<{ createLesson: Lesson }>(
+    CREATE_LESSON_MUTATION,
+    { moduleId, input },
+  );
+  return result.createLesson;
+}
+
+export async function updateLesson(id: string, input: LessonInput): Promise<Lesson> {
+  const result = await graphqlRequest<{ updateLesson: Lesson }>(
+    UPDATE_LESSON_MUTATION,
+    { id, input },
+  );
+  return result.updateLesson;
+}
+
+export async function deleteLesson(id: string): Promise<boolean> {
+  const result = await graphqlRequest<{ deleteLesson: boolean }>(
+    DELETE_LESSON_MUTATION,
+    { id },
+  );
+  return result.deleteLesson;
+}
+
+export async function reorderLessons(moduleId: string, lessonIds: string[]): Promise<boolean> {
+  const result = await graphqlRequest<{ reorderLessons: boolean }>(
+    REORDER_LESSONS_MUTATION,
+    { moduleId, lessonIds },
+  );
+  return result.reorderLessons;
+}
+
+export async function publishLesson(id: string): Promise<Lesson> {
+  const result = await graphqlRequest<{ publishLesson: Lesson }>(
+    PUBLISH_LESSON_MUTATION,
+    { id },
+  );
+  return result.publishLesson;
+}

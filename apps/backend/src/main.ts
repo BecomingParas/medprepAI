@@ -8,10 +8,12 @@ import 'dotenv/config';
 import { ApolloServer } from '@apollo/server';
 import { ApolloServerPluginDrainHttpServer } from '@apollo/server/plugin/drainHttpServer';
 import { expressMiddleware } from '@as-integrations/express5';
-import { learningTypeDefs, todoTypeDefs } from '@sass-project/contracts';
+import { coursesTypeDefs, learningTypeDefs, todoTypeDefs } from '@sass-project/contracts';
 import { getAuth } from '@sass-project/auth';
 import { prisma } from '@sass-project/database';
+import cookieParser from 'cookie-parser';
 import express from 'express';
+import rateLimit from 'express-rate-limit';
 import {
   GraphQLError,
   Kind,
@@ -22,9 +24,25 @@ import {
 import { createServer, type IncomingHttpHeaders } from 'http';
 import * as path from 'path';
 import { learningResolvers } from './learning.resolvers.js';
+import { analyticsResolvers } from './features/analytics/analytics.resolvers.js';
+import { attemptsResolvers } from './features/attempts/attempts.resolvers.js';
+import { courseResolvers } from './features/courses/courses.resolvers.js';
+import { examinationResolvers } from './features/examinations/examinations.resolvers.js';
+import { lessonResolvers } from './features/lessons/lessons.resolvers.js';
+import { preferencesResolvers } from './features/preferences/preferences.resolvers.js';
+import { studySessionResolvers } from './features/study-sessions/study-sessions.resolvers.js';
 import { todoResolvers } from './todo.resolvers.js';
+import { PaymentsService } from './payments/payments.service.js';
+import {
+  requireAuth,
+  type AuthenticatedRequest,
+} from './middleware/auth.middleware.js';
+import { logPaymentEvent } from './lib/audit-logger.js';
 
 const app = express();
+
+// Parse cookies for Better Auth session handling
+app.use(cookieParser());
 
 if (process.env.NODE_ENV !== 'production') {
   app.use((req, res, next) => {
@@ -53,6 +71,306 @@ const assetsPath =
     : path.join(__dirname, 'assets');
 
 app.use('/assets', express.static(assetsPath));
+
+// Rate limiters for payment endpoints
+const paymentLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 5, // Max 5 payment attempts per window
+  message: { error: 'Too many payment attempts. Please try again later.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+const subscriptionLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000, // 1 hour
+  max: 3, // Max 3 subscription creations per hour
+  message: { error: 'Too many subscription requests. Please try again later.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+// Initialize payment services
+const paymentsService = new PaymentsService();
+
+// Payment routes
+app.post(
+  '/api/payments/initiate',
+  paymentLimiter,
+  requireAuth,
+  express.json(),
+  async (req: AuthenticatedRequest, res) => {
+    try {
+      const userId = req.user!.id; // From authenticated session
+      const { subscriptionId, method = 'ESEWA' } = req.body;
+
+      if (!subscriptionId) {
+        return res.status(400).json({ error: 'Subscription ID required' });
+      }
+
+      // Find subscription and validate ownership
+      const subscription = await prisma.subscription.findUnique({
+        where: { id: subscriptionId },
+      });
+
+      if (!subscription) {
+        return res.status(404).json({ error: 'Subscription not found' });
+      }
+
+      if (subscription.userId !== userId) {
+        return res.status(403).json({
+          error: 'You do not have access to this subscription',
+        });
+      }
+
+      // SERVER-SIDE AMOUNT - Never trust client!
+      const amount = parseFloat(subscription.priceNPR.toString());
+
+      // Validate subscription status
+      if (subscription.status === 'ACTIVE') {
+        return res.status(400).json({
+          error: 'Subscription already active',
+          subscription,
+        });
+      }
+
+      // Check for existing pending payment
+      const existingPayment = await prisma.payment.findFirst({
+        where: {
+          subscriptionId,
+          status: 'PENDING',
+        },
+        orderBy: { createdAt: 'desc' },
+      });
+
+      if (existingPayment) {
+        // Reuse existing payment instead of creating duplicate
+        const { paymentUrl, formData } =
+          paymentsService['esewaService'].initiatePayment(
+            existingPayment.id,
+            amount,
+            0,
+            0,
+            0,
+          );
+
+        console.log(
+          '[Payment] Resuming existing payment:',
+          existingPayment.id,
+        );
+
+        return res.json({
+          paymentId: existingPayment.id,
+          paymentUrl,
+          formData,
+          method: 'ESEWA',
+          note: 'Resuming existing payment',
+        });
+      }
+
+      // Initiate payment through service
+      const result = await paymentsService.initiatePayment(userId, {
+        subscriptionId,
+        amount,
+        method: method as any,
+      });
+
+      console.log('[Payment] Initiated:', result.paymentId);
+
+      // Audit log
+      await logPaymentEvent(userId, 'PAYMENT_INITIATED', {
+        paymentId: result.paymentId,
+        subscriptionId,
+        amount,
+        method,
+      });
+
+      res.json(result);
+    } catch (error: any) {
+      console.error('[Payment] Initiation error:', error);
+      res.status(400).json({ error: error.message });
+    }
+  },
+);
+
+app.get('/api/payments/verify', async (req, res) => {
+  try {
+    // Note: This endpoint is called by eSewa callback
+    // Cannot require session auth because eSewa server calls it
+    // Security via signature verification instead
+    const result = await paymentsService.verifyPayment(req.query as any);
+
+    console.log('[Payment] Verified:', req.query.transaction_uuid);
+
+    // Audit log if successful
+    if (result.success && result.payment) {
+      await logPaymentEvent(result.payment.userId, 'PAYMENT_COMPLETED', {
+        paymentId: result.payment.id,
+        subscriptionId: result.payment.subscriptionId,
+        amount: parseFloat(result.payment.amount.toString()),
+        method: result.payment.method,
+      });
+    }
+
+    res.json(result);
+  } catch (error: any) {
+    console.error('[Payment] Verification error:', error);
+
+    // Audit log failure
+    if (req.query.transaction_uuid) {
+      await logPaymentEvent(
+        'unknown',
+        'PAYMENT_FAILED',
+        {
+          paymentId: req.query.transaction_uuid as string,
+          reason: error.message,
+        },
+      );
+    }
+
+    res.status(400).json({ error: error.message });
+  }
+});
+
+app.get(
+  '/api/payments/:id',
+  requireAuth,
+  async (req: AuthenticatedRequest, res) => {
+    try {
+      const userId = req.user!.id; // From authenticated session
+      const payment = await paymentsService.getPayment(req.params.id, userId);
+      res.json(payment);
+    } catch (error: any) {
+      console.error('[Payment] Get payment error:', error);
+      res.status(400).json({ error: error.message });
+    }
+  },
+);
+
+// Subscription routes
+app.post(
+  '/api/subscriptions',
+  subscriptionLimiter,
+  requireAuth,
+  express.json(),
+  async (req: AuthenticatedRequest, res) => {
+    try {
+      const userId = req.user!.id; // From authenticated session
+      const { plan = 'BASIC' } = req.body;
+
+      // Check for existing subscription
+      const existingSubscription = await prisma.subscription.findUnique({
+        where: { userId },
+      });
+
+      if (existingSubscription) {
+        return res.status(400).json({
+          error: 'You already have an active subscription',
+          subscription: existingSubscription,
+        });
+      }
+
+      // Validate plan
+      const validPlans = [
+        'FREE',
+        'BASIC',
+        'PRO',
+        'COMPLETE',
+        'ULTIMATE',
+        'AI_TUTOR_ADDON',
+      ];
+      if (!validPlans.includes(plan)) {
+        return res.status(400).json({ error: 'Invalid plan' });
+      }
+
+      // Server-side pricing
+      const planPrices: Record<string, number> = {
+        FREE: 0,
+        BASIC: 499,
+        PRO: 999,
+        COMPLETE: 1499,
+        ULTIMATE: 2499,
+        AI_TUTOR_ADDON: 299,
+      };
+      const priceNPR = planPrices[plan] || planPrices.BASIC;
+
+      // Check if user exists, if not create one
+      let user = await prisma.user.findUnique({ where: { id: userId } });
+
+      if (!user) {
+        user = await prisma.user.create({
+          data: {
+            id: userId,
+            email: req.user!.email,
+            name: req.user!.name,
+          },
+        });
+        console.log('[Subscription] Created new user:', user.id);
+      }
+
+      // Calculate dates
+      const startDate = new Date();
+      const endDate = new Date();
+      endDate.setMonth(endDate.getMonth() + 1); // 1 month subscription
+
+      // Create subscription
+      const subscription = await prisma.subscription.create({
+        data: {
+          userId,
+          plan,
+          status: 'TRIAL',
+          startDate,
+          endDate,
+          priceNPR,
+          currency: 'NPR',
+        },
+      });
+
+      console.log('[Subscription] Created:', subscription.id);
+
+      // Audit log
+      await logPaymentEvent(userId, 'SUBSCRIPTION_CREATED', {
+        subscriptionId: subscription.id,
+        plan: subscription.plan,
+        amount: parseFloat(subscription.priceNPR.toString()),
+      });
+
+      res.json({
+        success: true,
+        subscription,
+        message: 'Subscription created. Proceed to payment.',
+      });
+    } catch (error: any) {
+      console.error('[Subscription] Creation error:', error);
+      res.status(400).json({ error: error.message });
+    }
+  },
+);
+
+app.get(
+  '/api/subscriptions',
+  requireAuth,
+  async (req: AuthenticatedRequest, res) => {
+    try {
+      const userId = req.user!.id; // From authenticated session
+
+      const subscriptions = await prisma.subscription.findMany({
+        where: { userId },
+        orderBy: { createdAt: 'desc' },
+        include: {
+          payments: {
+            orderBy: { createdAt: 'desc' },
+            take: 10, // Last 10 payments
+          },
+        },
+      });
+
+      res.json(subscriptions);
+    } catch (error: any) {
+      console.error('[Subscription] View error:', error);
+      res.status(400).json({ error: error.message });
+    }
+  },
+);
 
 const allowedOrigins = new Set(
   (
@@ -211,10 +529,25 @@ app.get('/api', (req, res) => {
 const httpServer = createServer(app);
 
 const graphqlServer = new ApolloServer({
-  typeDefs: [todoTypeDefs, learningTypeDefs],
+  typeDefs: [todoTypeDefs, learningTypeDefs, coursesTypeDefs],
   resolvers: {
-    Query: { ...todoResolvers.Query, ...learningResolvers.Query },
-    Mutation: { ...todoResolvers.Mutation, ...learningResolvers.Mutation },
+    Query: {
+      ...todoResolvers.Query,
+      ...learningResolvers.Query,
+      ...courseResolvers.Query,
+      ...attemptsResolvers.Query,
+      ...analyticsResolvers.Query,
+    },
+    Mutation: {
+      ...todoResolvers.Mutation,
+      ...learningResolvers.Mutation,
+      ...courseResolvers.Mutation,
+      ...lessonResolvers.Mutation,
+      ...preferencesResolvers.Mutation,
+      ...attemptsResolvers.Mutation,
+      ...studySessionResolvers.Mutation,
+      ...examinationResolvers.Mutation,
+    },
     Todo: todoResolvers.Todo,
     LearningQuestion: learningResolvers.LearningQuestion,
     LearningAttempt: learningResolvers.LearningAttempt,
@@ -244,6 +577,11 @@ const graphqlServer = new ApolloServer({
 
 async function startServer() {
   const auth = getAuth();
+  
+  // Mount Better Auth routes for authentication
+  const { toNodeHandler } = await import('better-auth/node');
+  app.use('/api/auth', toNodeHandler(auth.handler));
+  
   await graphqlServer.start();
 
   app.use(

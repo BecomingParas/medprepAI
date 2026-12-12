@@ -65,13 +65,27 @@ export async function graphqlFetcher<
     }),
   });
 
-  if (!response.ok) {
-    throw new Error(
-      `GraphQL HTTP Error: ${response.status} ${response.statusText}`
-    );
+  const responseBody = await response.text();
+  let json: GraphQLResponse<TData>;
+
+  try {
+    json = JSON.parse(responseBody) as GraphQLResponse<TData>;
+  } catch {
+    if (!response.ok) {
+      const detail = responseBody.trim();
+      throw new Error(
+        `GraphQL HTTP Error: ${response.status} ${response.statusText}${detail ? `: ${detail}` : ''}`,
+      );
+    }
+
+    throw new Error('GraphQL response was not valid JSON.');
   }
 
-  const json: GraphQLResponse<TData> = await response.json();
+  if (!response.ok && !json.errors?.length) {
+    throw new Error(
+      `GraphQL HTTP Error: ${response.status} ${response.statusText}`,
+    );
+  }
 
   if (json.errors && json.errors.length > 0) {
     throw new GraphQLClientError(json.errors, response.status);

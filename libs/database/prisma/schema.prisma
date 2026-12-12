@@ -35,14 +35,31 @@ model User {
   accounts Account[]
 
   // Question bank 
-  attempts  Attempt[]
-  bookmarks Bookmark[]
+  attempts         Attempt[]
+  bookmarks        Bookmark[]
+  studySessions    StudySession[]
+  mockExamsCreated MockExam[]        @relation("MockExamCreator")
+  mockExamAttempts MockExamAttempt[]
 
   // LMS
-  courses          Course[]         @relation("CourseInstructor")
-  enrollments      Enrollment[]
-  lessonProgresses LessonProgress[]
-  courseReviews    CourseReview[]
+  courses            Course[]            @relation("CourseInstructor")
+  enrollments        Enrollment[]
+  lessonProgresses   LessonProgress[]
+  courseReviews      CourseReview[]
+  learningPreference LearningPreference?
+  subscription       Subscription?
+  payments           Payment[]
+  aiusages           AIUsage[]
+  referralCode       String?             @unique
+  referredBy         String?
+}
+
+model LearningPreference {
+  id                String   @id @default(uuid()) @db.Uuid
+  userId            String   @unique
+  dailyQuestionGoal Int      @default(20)
+  updatedAt         DateTime @updatedAt @db.Timestamptz(3)
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model Session {
@@ -91,50 +108,156 @@ model Verification {
 }
 
 model Chapter {
-  id       String @id @default(uuid()) @db.Uuid
-  subject  String
-  name     String
-  overview String @default("")
+  id        String     @id @default(uuid()) @db.Uuid
+  subject   String
+  name      String
+  overview  String     @default("")
+  questions Question[]
 
   @@unique([subject, name])
 }
 
 model Question {
-  id              String           @id @default(uuid()) @db.Uuid
-  subject         String
-  chapter         String
-  difficulty      String           @default("medium")
-  stem            String
-  options         Json
-  correctIndex    Int
-  explanation     String
-  visualPrompt    String
-  imageUrl        String?
-  provenance      String           @default("sample")
-  sourceTitle     String?
-  sourceUrl       String?
-  sourceYear      Int?
-  sourceNotes     String?
-  createdAt       DateTime         @default(now()) @db.Timestamptz(3)
-  attempts        Attempt[]
-  bookmarks       Bookmark[]
-  lessonQuestions LessonQuestion[]
+  id                String             @id @default(uuid()) @db.Uuid
+  difficulty        String             @default("medium")
+  stem              String
+  options           Json
+  correctIndex      Int
+  explanation       String
+  visualPrompt      String
+  imageUrl          String?
+  provenance        String             @default("sample")
+  sourceTitle       String?
+  sourceUrl         String?
+  sourceYear        Int?
+  sourceNotes       String?
+  createdAt         DateTime           @default(now()) @db.Timestamptz(3)
+  chapterId         String             @db.Uuid
+  isArchived        Boolean            @default(false)
+  attempts          Attempt[]
+  bookmarks         Bookmark[]
+  lessonQuestions   LessonQuestion[]
+  mockExamQuestions MockExamQuestion[]
+  chapterRecord     Chapter            @relation(fields: [chapterId], references: [id], onDelete: Restrict)
 
-  @@index([subject, chapter])
+  @@index([chapterId, isArchived])
+  @@index([isArchived, createdAt])
+}
+
+enum AttemptSource {
+  PRACTICE
+  MOCK_EXAM
+  LESSON
+  PAST_PAPER
+  REVISION
 }
 
 model Attempt {
-  id            String    @id @default(uuid()) @db.Uuid
-  userId        String
-  questionId    String?   @db.Uuid
-  selectedIndex Int
-  isCorrect     Boolean
-  createdAt     DateTime  @default(now()) @db.Timestamptz(3)
-  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  question      Question? @relation(fields: [questionId], references: [id], onDelete: SetNull)
+  id                 String            @id @default(uuid()) @db.Uuid
+  userId             String
+  questionId         String?           @db.Uuid
+  selectedIndex      Int
+  isCorrect          Boolean
+  source             AttemptSource     @default(PRACTICE)
+  timeSpentMs        Int?
+  questionSubject    String?
+  questionChapter    String?
+  questionStem       String?
+  studySessionId     String?           @db.Uuid
+  mockExamAttemptId  String?           @db.Uuid
+  mockExamQuestionId String?           @db.Uuid
+  createdAt          DateTime          @default(now()) @db.Timestamptz(3)
+  user               User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  question           Question?         @relation(fields: [questionId], references: [id], onDelete: SetNull)
+  studySession       StudySession?     @relation(fields: [studySessionId], references: [id], onDelete: SetNull)
+  mockExamAttempt    MockExamAttempt?  @relation(fields: [mockExamAttemptId], references: [id], onDelete: SetNull)
+  mockExamQuestion   MockExamQuestion? @relation(fields: [mockExamQuestionId], references: [id], onDelete: SetNull)
 
   @@index([userId, createdAt])
+  @@index([userId, source, createdAt])
+  @@index([userId, questionSubject, createdAt])
+  @@index([userId, questionChapter, createdAt])
   @@index([questionId])
+  @@index([studySessionId])
+  @@index([mockExamAttemptId])
+  @@index([mockExamQuestionId])
+}
+
+enum StudySessionType {
+  LEARNING
+  PRACTICE
+  LESSON
+  MOCK_EXAM
+}
+
+model StudySession {
+  id             String           @id @default(uuid()) @db.Uuid
+  userId         String
+  sessionType    StudySessionType @default(LEARNING)
+  startedAt      DateTime         @default(now()) @db.Timestamptz(3)
+  endedAt        DateTime?        @db.Timestamptz(3)
+  lastActivityAt DateTime         @default(now()) @db.Timestamptz(3)
+  durationMs     Int              @default(0)
+  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  attempts       Attempt[]
+
+  @@index([userId, startedAt])
+  @@index([userId, endedAt, lastActivityAt])
+}
+
+model MockExam {
+  id              String             @id @default(uuid()) @db.Uuid
+  title           String             @db.VarChar(200)
+  description     String?
+  durationSeconds Int
+  isPublished     Boolean            @default(false)
+  isGenerated     Boolean            @default(false)
+  createdById     String?
+  createdBy       User?              @relation("MockExamCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  questions       MockExamQuestion[]
+  attempts        MockExamAttempt[]
+  createdAt       DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime           @updatedAt @db.Timestamptz(3)
+
+  @@index([isPublished, createdAt])
+  @@index([createdById, createdAt])
+}
+
+model MockExamQuestion {
+  id                  String    @id @default(uuid()) @db.Uuid
+  examId              String    @db.Uuid
+  questionId          String?   @db.Uuid
+  position            Int
+  subjectSnapshot     String
+  chapterSnapshot     String
+  stemSnapshot        String
+  optionsSnapshot     Json
+  correctIndex        Int
+  explanationSnapshot String
+  exam                MockExam  @relation(fields: [examId], references: [id], onDelete: Cascade)
+  question            Question? @relation(fields: [questionId], references: [id], onDelete: SetNull)
+  answers             Attempt[]
+
+  @@unique([examId, position])
+  @@index([questionId])
+}
+
+model MockExamAttempt {
+  id             String    @id @default(uuid()) @db.Uuid
+  examId         String    @db.Uuid
+  userId         String
+  startedAt      DateTime  @default(now()) @db.Timestamptz(3)
+  submittedAt    DateTime? @db.Timestamptz(3)
+  score          Int?
+  totalQuestions Int
+  timeSpentMs    Int?
+  exam           MockExam  @relation(fields: [examId], references: [id], onDelete: Restrict)
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  answers        Attempt[]
+
+  @@index([userId, startedAt])
+  @@index([userId, submittedAt])
+  @@index([examId, submittedAt])
 }
 
 model Bookmark {
@@ -159,6 +282,41 @@ enum CourseStatus {
   REVIEW
   PUBLISHED
   ARCHIVED
+}
+
+enum CatalogProgramCategory {
+  MEDICAL
+  PARAMEDICAL
+  APPLIED_SCIENCE_TECHNOLOGY
+}
+
+model CatalogProgram {
+  id          String                 @id @default(uuid()) @db.Uuid
+  name        String                 @db.VarChar(160)
+  slug        String                 @unique @db.VarChar(180)
+  description String
+  category    CatalogProgramCategory
+  image       String
+  position    Int                    @default(0)
+  isPublished Boolean                @default(false)
+  createdAt   DateTime               @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime               @updatedAt @db.Timestamptz(3)
+
+  @@index([isPublished, category, position])
+}
+
+model EntranceSyllabusGroup {
+  id          String   @id @default(uuid()) @db.Uuid
+  groupNumber Int      @unique
+  title       String   @db.VarChar(120)
+  programs    String
+  subjects    Json     @db.JsonB
+  position    Int      @default(0)
+  isPublished Boolean  @default(false)
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+
+  @@index([isPublished, position])
 }
 
 model Course {
@@ -204,7 +362,6 @@ model CourseModule {
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
 
   @@unique([courseId, position])
-  @@index([courseId])
 }
 
 enum LessonType {
@@ -336,4 +493,114 @@ model LessonQuestion {
   @@unique([lessonId, questionId])
   @@index([lessonId, position])
   @@index([questionId])
+}
+
+enum SubscriptionPlan {
+  FREE
+  BASIC
+  PRO
+  COMPLETE
+  ULTIMATE
+  AI_TUTOR_ADDON
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  CANCELLED
+  EXPIRED
+  TRIAL
+  PAST_DUE
+}
+
+model Subscription {
+  id     String             @id @default(uuid()) @db.Uuid
+  userId String             @unique
+  plan   SubscriptionPlan
+  status SubscriptionStatus @default(ACTIVE)
+
+  startDate  DateTime  @default(now()) @db.Timestamptz(3)
+  endDate    DateTime? @db.Timestamptz(3)
+  canceledAt DateTime? @db.Timestamptz(3)
+
+  priceNPR Decimal @db.Decimal(10, 2)
+  currency String  @default("NPR") @db.VarChar(3)
+
+  autoRenew Boolean @default(true)
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  payments Payment[]
+  aiusages AIUsage[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  @@index([userId, status])
+  @@index([plan, status])
+  @@index([endDate])
+}
+
+enum PaymentMethod {
+  ESEWA
+  KHALTI
+  IMEPAY
+  FONEPAY
+  BANK_TRANSFER
+  CARD
+}
+
+enum PaymentStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REFUNDED
+}
+
+model Payment {
+  id             String @id @default(uuid()) @db.Uuid
+  subscriptionId String @db.Uuid
+  userId         String
+
+  amount   Decimal @db.Decimal(10, 2)
+  currency String  @default("NPR") @db.VarChar(3)
+
+  method PaymentMethod
+  status PaymentStatus @default(PENDING)
+
+  transactionId   String? @unique
+  gatewayResponse Json?   @db.JsonB
+
+  paidAt     DateTime? @db.Timestamptz(3)
+  refundedAt DateTime? @db.Timestamptz(3)
+
+  subscription Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Restrict)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @db.Timestamptz(3)
+
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+  @@index([transactionId])
+}
+
+model AIUsage {
+  id String @id @default(uuid()) @db.Uuid
+
+  questionsAsked Int @default(0)
+  tokensUsed     Int @default(0)
+
+  date DateTime @default(now()) @db.Date
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  subscriptionId String?       @db.Uuid
+  subscription   Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  @@unique([userId, date])
+  @@index([userId, date])
+  @@index([date])
 }

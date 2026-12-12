@@ -1,0 +1,224 @@
+# Course types
+type Course {
+  id: ID!
+  title: String!
+  slug: String!
+  description: String
+  thumbnail: String
+  level: CourseLevel!
+  status: CourseStatus!
+  price: Float!
+  currency: String!
+  isFeatured: Boolean!
+  publishedAt: DateTime
+  createdAt: DateTime!
+  updatedAt: DateTime!
+  instructor: User!
+  modules: [CourseModule!]!
+  enrollments: [Enrollment!]!
+  reviews: [CourseReview!]!
+  _count: CourseCount
+}
+
+type CourseCount {
+  modules: Int!
+  enrollments: Int!
+  reviews: Int!
+}
+
+type CourseModule {
+  id: ID!
+  title: String!
+  description: String
+  position: Int!
+  isPublished: Boolean!
+  createdAt: DateTime!
+  updatedAt: DateTime!
+  courseId: ID!
+  course: Course!
+  lessons: [Lesson!]!
+}
+
+type Lesson {
+  id: ID!
+  title: String!
+  slug: String!
+  description: String
+  type: LessonType!
+  content: String
+  videoUrl: String
+  duration: Int!
+  position: Int!
+  isFreePreview: Boolean!
+  isPublished: Boolean!
+  createdAt: DateTime!
+  updatedAt: DateTime!
+  moduleId: ID!
+  module: CourseModule!
+  resources: [LessonResource!]!
+  progress: [LessonProgress!]!
+  lessonQuestions: [LessonQuestion!]!
+}
+
+type LessonResource {
+  id: ID!
+  title: String!
+  type: ResourceType!
+  url: String!
+  fileSize: BigInt
+  mimeType: String
+  createdAt: DateTime!
+  lessonId: ID!
+  lesson: Lesson!
+}
+
+type LessonQuestion {
+  id: ID!
+  position: Int!
+  lessonId: ID!
+  lesson: Lesson!
+  questionId: ID!
+  question: LearningQuestion!
+  createdAt: DateTime!
+}
+
+type LessonProgress {
+  id: ID!
+  isCompleted: Boolean!
+  completedAt: DateTime
+  lastPosition: Int!
+  lastAccessedAt: DateTime!
+  userId: ID!
+  user: User!
+  lessonId: ID!
+  lesson: Lesson!
+}
+
+type LessonNavigation {
+  prevLesson: LessonSummary
+  nextLesson: LessonSummary
+}
+
+type LessonSummary {
+  id: ID!
+  title: String!
+  slug: String!
+}
+
+type LessonDetail {
+  id: ID!
+  title: String!
+  slug: String!
+  description: String
+  type: LessonType!
+  content: String
+  videoUrl: String
+  duration: Int!
+  isPublished: Boolean!
+  isFreePreview: Boolean!
+  module: CourseModule!
+  resources: [LessonResource!]!
+  relatedQuestions: [LearningQuestion!]!
+  navigation: LessonNavigation!
+}
+
+# Enums
+enum CourseLevel {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+}
+
+enum CourseStatus {
+  DRAFT
+  REVIEW
+  PUBLISHED
+  ARCHIVED
+}
+
+enum LessonType {
+  VIDEO
+  ARTICLE
+  PDF
+  QUIZ
+  LIVE
+}
+
+enum ResourceType {
+  PDF
+  IMAGE
+  DOCUMENT
+  LINK
+  VIDEO
+}
+
+# Inputs
+input CourseInput {
+  title: String!
+  slug: String
+  description: String
+  thumbnail: String
+  level: CourseLevel
+  price: Float
+  currency: String
+  isFeatured: Boolean
+}
+
+input ModuleInput {
+  title: String!
+  description: String
+  position: Int
+  isPublished: Boolean
+}
+
+input LessonInput {
+  title: String!
+  slug: String
+  description: String
+  type: LessonType
+  content: String
+  videoUrl: String
+  duration: Int
+  isFreePreview: Boolean
+  isPublished: Boolean
+}
+
+# Queries
+extend type Query {
+  # Student queries
+  publishedCourses: [Course!]!
+  courseBySlug(slug: String!): Course
+  lessonBySlug(courseSlug: String!, lessonSlug: String!): LessonDetail
+  myLessonProgress(lessonId: ID!): LessonProgress
+  
+  # Admin queries
+  adminCourses: [Course!]!
+  adminCourseDetail(id: ID!): Course
+  adminLessonDetail(id: ID!): LessonDetail
+}
+
+# Mutations
+extend type Mutation {
+  # Progress tracking
+  markLessonComplete(lessonId: ID!): LessonProgress!
+  updateLessonProgress(lessonId: ID!, position: Int!): LessonProgress!
+  
+  # Course management
+  createCourse(input: CourseInput!): Course!
+  updateCourse(id: ID!, input: CourseInput!): Course!
+  deleteCourse(id: ID!): Boolean!
+  publishCourse(id: ID!): Course!
+  
+  # Module management
+  createModule(courseId: ID!, input: ModuleInput!): CourseModule!
+  updateModule(id: ID!, input: ModuleInput!): CourseModule!
+  deleteModule(id: ID!): Boolean!
+  reorderModules(courseId: ID!, moduleIds: [ID!]!): Boolean!
+  
+  # Lesson management
+  createLesson(moduleId: ID!, input: LessonInput!): Lesson!
+  updateLesson(id: ID!, input: LessonInput!): Lesson!
+  deleteLesson(id: ID!): Boolean!
+  reorderLessons(moduleId: ID!, lessonIds: [ID!]!): Boolean!
+  publishLesson(id: ID!): Lesson!
+}
