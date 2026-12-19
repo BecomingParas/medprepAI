@@ -8,6 +8,20 @@ import {
   ESEWA_ENDPOINTS,
 } from './esewa.types';
 
+export class EsewaVerificationUnavailableError extends Error {
+  constructor() {
+    super('eSewa is temporarily unavailable; the payment remains pending.');
+    this.name = 'EsewaVerificationUnavailableError';
+  }
+}
+
+export class EsewaVerificationResponseError extends Error {
+  constructor() {
+    super('eSewa returned a verification response that does not match the payment.');
+    this.name = 'EsewaVerificationResponseError';
+  }
+}
+
 export class EsewaService {
   private readonly config: EsewaConfig;
 
@@ -31,9 +45,9 @@ export class EsewaService {
   initiatePayment(
     transactionUuid: string,
     amount: number,
-    taxAmount: number = 0,
-    serviceCharge: number = 0,
-    deliveryCharge: number = 0,
+    taxAmount = 0,
+    serviceCharge = 0,
+    deliveryCharge = 0,
   ): {
     paymentUrl: string;
     formData: EsewaPaymentRequest;
@@ -91,32 +105,40 @@ export class EsewaService {
       transaction_uuid: transactionUuid,
     };
 
+    console.log(
+      `[EsewaService] Verifying payment for transaction: ${transactionUuid}`,
+    );
+    let verified: EsewaVerificationResponse;
     try {
-      console.log(
-        `[EsewaService] Verifying payment for transaction: ${transactionUuid}`,
-      );
-
       const response = await axios.get<EsewaVerificationResponse>(
         verificationUrl,
-        {
-          params,
-          timeout: 10000, // 10 seconds
-        },
+        { params, timeout: 10000 },
       );
-
-      console.log(
-        `[EsewaService] Payment verification response: ${JSON.stringify(response.data)}`,
-      );
-
-      return response.data;
-    } catch (error: any) {
+      verified = response.data;
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'Unknown error';
       console.error(
         `[EsewaService] Payment verification failed for ${transactionUuid}:`,
-        error.message,
+        message,
       );
-
-      throw new Error('Payment verification failed');
+      throw new EsewaVerificationUnavailableError();
     }
+
+    const verifiedAmount = Number(verified.total_amount);
+    if (
+      !['COMPLETE', 'PENDING', 'FAILED'].includes(verified.status) ||
+      verified.transaction_uuid !== transactionUuid ||
+      verified.product_code !== this.config.merchantCode ||
+      !Number.isFinite(verifiedAmount) ||
+      verifiedAmount.toFixed(2) !== totalAmount.toFixed(2)
+    ) {
+      throw new EsewaVerificationResponseError();
+    }
+
+    console.log(
+      `[EsewaService] Payment verification response: ${JSON.stringify(verified)}`,
+    );
+    return verified;
   }
 
   /**

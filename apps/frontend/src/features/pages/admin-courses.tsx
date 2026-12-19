@@ -81,6 +81,7 @@ export default function AdminCourses() {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ['admin', 'catalog-programs'] }),
       queryClient.invalidateQueries({ queryKey: ['catalog-programs'] }),
+      queryClient.invalidateQueries({ queryKey: ['catalog-program'] }),
     ]);
   };
   const onError = (error: Error) => toast.error(error.message);
@@ -122,7 +123,7 @@ export default function AdminCourses() {
             Content management
           </p>
           <h1 className="mt-2 font-display text-3xl font-extrabold">
-            Course catalog
+            Program catalog
           </h1>
           <p className="mt-2 max-w-xl text-sm leading-6 text-muted-foreground">
             Create and maintain entrance-program listings. Published programs

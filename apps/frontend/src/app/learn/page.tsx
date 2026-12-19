@@ -2,14 +2,17 @@
 
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
-import { BookOpen, Clock, Award, Search } from 'lucide-react';
+import { BookOpen, Award, Search } from 'lucide-react';
 import { useState } from 'react';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { publishedCoursesOptions, type CourseLevel } from '@/lib/courses';
+import {
+  publishedCoursesOptions,
+  type Course,
+  type CourseLevel,
+} from '@/lib/courses';
 
 const levelLabels: Record<CourseLevel, string> = {
   BEGINNER: 'Beginner',
@@ -27,7 +30,12 @@ export default function LearnCatalogPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [levelFilter, setLevelFilter] = useState<string>('all');
 
-  const { data: courses = [], isLoading } = useQuery(publishedCoursesOptions());
+  const {
+    data: courses = [],
+    isLoading,
+    isError,
+    error,
+  } = useQuery(publishedCoursesOptions());
 
   // Filter courses
   const filteredCourses = courses.filter((course) => {
@@ -98,6 +106,10 @@ export default function LearnCatalogPage() {
               </Card>
             ))}
           </div>
+        ) : isError ? (
+          <div role="alert" className="py-12 text-center text-destructive">
+            Could not load published courses: {error.message}
+          </div>
         ) : filteredCourses.length === 0 ? (
           <div className="text-center py-12">
             <BookOpen className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
@@ -145,9 +157,9 @@ export default function LearnCatalogPage() {
   );
 }
 
-function CourseCard({ course }: { course: any }) {
+function CourseCard({ course }: { course: Course }) {
   return (
-    <Link href={`/learn/${course.slug}`}>
+    <Link href={`/learn/${encodeURIComponent(course.slug)}`}>
       <Card className="h-full overflow-hidden hover:shadow-lg transition-shadow cursor-pointer group">
         {/* Thumbnail */}
         <div className="relative h-48 bg-gradient-to-br from-primary/20 to-primary/5 overflow-hidden">
@@ -176,8 +188,8 @@ function CourseCard({ course }: { course: any }) {
             </CardTitle>
           </div>
           <div className="flex items-center gap-2">
-            <Badge variant={levelColors[course.level as CourseLevel]}>
-              {levelLabels[course.level as CourseLevel]}
+            <Badge variant={levelColors[course.level]}>
+              {levelLabels[course.level]}
             </Badge>
             {course.price === 0 && (
               <Badge variant="secondary">Free</Badge>

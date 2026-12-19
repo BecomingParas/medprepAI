@@ -149,7 +149,7 @@ docker-compose up -d
 Run this to check:
 ```bash
 # Connect to database
-psql postgresql://devuser:devpassword@localhost:5433/saas_project
+psql postgresql://devuser:devpassword@localhost:5433/medprepai
 
 # Check tables
 \dt

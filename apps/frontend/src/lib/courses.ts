@@ -1,12 +1,16 @@
-import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query';
+import { queryOptions } from '@tanstack/react-query';
 import {
   ADMIN_COURSES_QUERY,
+  ADMIN_INSTRUCTORS_QUERY,
+  ADMIN_COURSE_QUESTIONS_QUERY,
   ADMIN_COURSE_DETAIL_QUERY,
   ADMIN_LESSON_DETAIL_QUERY,
   CREATE_COURSE_MUTATION,
   UPDATE_COURSE_MUTATION,
   DELETE_COURSE_MUTATION,
   PUBLISH_COURSE_MUTATION,
+  UNPUBLISH_COURSE_MUTATION,
+  SET_LESSON_QUESTIONS_MUTATION,
   CREATE_MODULE_MUTATION,
   UPDATE_MODULE_MUTATION,
   DELETE_MODULE_MUTATION,
@@ -49,6 +53,10 @@ export type Course = {
     name: string;
     image?: string;
   };
+  _count?: {
+    modules: number;
+    enrollments: number;
+  };
 };
 
 export type CourseModule = {
@@ -73,8 +81,24 @@ export type Lesson = {
   position: number;
   isPublished: boolean;
   isFreePreview: boolean;
+  lessonQuestions?: CourseLessonQuestion[];
   createdAt: string;
   updatedAt: string;
+};
+
+export type CourseQuestion = {
+  id: string;
+  subject: string;
+  chapter: string;
+  difficulty: string;
+  stem: string;
+  is_archived?: boolean;
+};
+
+export type CourseLessonQuestion = {
+  id: string;
+  position: number;
+  question: CourseQuestion;
 };
 
 export type CourseWithModules = Course & {
@@ -128,6 +152,7 @@ export type CourseInput = {
   slug?: string;
   description?: string;
   thumbnail?: string;
+  instructorId?: string;
   level?: CourseLevel;
   price?: number;
   currency?: string;
@@ -163,39 +188,6 @@ export const publishedCoursesOptions = () =>
   queryOptions({
     queryKey: ['courses', 'published'],
     queryFn: getPublishedCourses,
-    staleTime: 60_000,
-  });
-
-export async function getCourseBySlug(slug: string): Promise<CourseWithModules> {
-  const result = await graphqlRequest<{ courseBySlug: CourseWithModules }>(
-    COURSE_DETAIL_QUERY,
-    { slug },
-  );
-  return result.courseBySlug;
-}
-
-export const courseDetailOptions = (slug: string) =>
-  queryOptions({
-    queryKey: ['courses', slug],
-    queryFn: () => getCourseBySlug(slug),
-    staleTime: 60_000,
-  });
-
-export async function getLessonBySlug(
-  courseSlug: string,
-  lessonSlug: string,
-): Promise<LessonDetail> {
-  const result = await graphqlRequest<{ lessonBySlug: LessonDetail }>(
-    LESSON_DETAIL_QUERY,
-    { courseSlug, lessonSlug },
-  );
-  return result.lessonBySlug;
-}
-
-export const lessonDetailOptions = (courseSlug: string, lessonSlug: string) =>
-  queryOptions({
-    queryKey: ['lessons', courseSlug, lessonSlug],
-    queryFn: () => getLessonBySlug(courseSlug, lessonSlug),
     staleTime: 60_000,
   });
 
@@ -279,6 +271,40 @@ export const adminCoursesOptions = () =>
     staleTime: 30_000,
   });
 
+export type CourseInstructor = {
+  id: string;
+  name: string;
+  image?: string;
+};
+
+async function getAdminInstructors(): Promise<CourseInstructor[]> {
+  const result = await graphqlRequest<{
+    adminInstructors: CourseInstructor[];
+  }>(ADMIN_INSTRUCTORS_QUERY);
+  return result.adminInstructors;
+}
+
+export const adminInstructorsOptions = () =>
+  queryOptions({
+    queryKey: ['admin', 'instructors'],
+    queryFn: getAdminInstructors,
+    staleTime: 60_000,
+  });
+
+async function getAdminCourseQuestions(search: string): Promise<CourseQuestion[]> {
+  const result = await graphqlRequest<{
+    adminCourseQuestions: CourseQuestion[];
+  }>(ADMIN_COURSE_QUESTIONS_QUERY, { search: search.trim() || undefined });
+  return result.adminCourseQuestions;
+}
+
+export const adminCourseQuestionsOptions = (search: string) =>
+  queryOptions({
+    queryKey: ['admin', 'course-questions', search.trim()],
+    queryFn: () => getAdminCourseQuestions(search),
+    staleTime: 30_000,
+  });
+
 export async function getAdminCourseDetail(id: string): Promise<CourseWithModules> {
   const result = await graphqlRequest<{ adminCourseDetail: CourseWithModules }>(
     ADMIN_COURSE_DETAIL_QUERY,
@@ -345,6 +371,25 @@ export async function publishCourse(id: string): Promise<Course> {
     { id },
   );
   return result.publishCourse;
+}
+
+export async function unpublishCourse(id: string): Promise<Course> {
+  const result = await graphqlRequest<{ unpublishCourse: Course }>(
+    UNPUBLISH_COURSE_MUTATION,
+    { id },
+  );
+  return result.unpublishCourse;
+}
+
+export async function setLessonQuestions(
+  lessonId: string,
+  questionIds: string[],
+): Promise<boolean> {
+  const result = await graphqlRequest<{ setLessonQuestions: boolean }>(
+    SET_LESSON_QUESTIONS_MUTATION,
+    { lessonId, questionIds },
+  );
+  return result.setLessonQuestions;
 }
 
 // Admin mutations - Module

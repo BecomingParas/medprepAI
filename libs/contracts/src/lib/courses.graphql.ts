@@ -154,6 +154,7 @@ export const coursesTypeDefs = `#graphql
     slug: String
     description: String
     thumbnail: String
+    instructorId: ID
     level: CourseLevel
     price: Float
     currency: String
@@ -185,6 +186,8 @@ export const coursesTypeDefs = `#graphql
     lessonBySlug(courseSlug: String!, lessonSlug: String!): LessonDetail
     myLessonProgress(lessonId: ID!): LessonProgress
     adminCourses: [Course!]!
+    adminInstructors: [User!]!
+    adminCourseQuestions(search: String): [LearningQuestion!]!
     adminCourseDetail(id: ID!): Course
     adminLessonDetail(id: ID!): LessonDetail
   }
@@ -196,6 +199,8 @@ export const coursesTypeDefs = `#graphql
     updateCourse(id: ID!, input: CourseInput!): Course!
     deleteCourse(id: ID!): Boolean!
     publishCourse(id: ID!): Course!
+    unpublishCourse(id: ID!): Course!
+    setLessonQuestions(lessonId: ID!, questionIds: [ID!]!): Boolean!
     createModule(courseId: ID!, input: ModuleInput!): CourseModule!
     updateModule(id: ID!, input: ModuleInput!): CourseModule!
     deleteModule(id: ID!): Boolean!
@@ -218,6 +223,8 @@ export const PUBLISHED_COURSES_QUERY = gql`
       thumbnail
       level
       status
+      price
+      currency
       isFeatured
       publishedAt
       instructor {
@@ -304,10 +311,8 @@ export const LESSON_DETAIL_QUERY = gql`
         stem
         options
         difficulty
-        chapterRecord {
-          subject
-          name
-        }
+        subject
+        chapter
       }
       navigation {
         prevLesson {
@@ -384,6 +389,28 @@ export const ADMIN_COURSES_QUERY = gql`
   }
 `;
 
+export const ADMIN_INSTRUCTORS_QUERY = gql`
+  query AdminInstructors {
+    adminInstructors {
+      id
+      name
+      image
+    }
+  }
+`;
+
+export const ADMIN_COURSE_QUESTIONS_QUERY = gql`
+  query AdminCourseQuestions($search: String) {
+    adminCourseQuestions(search: $search) {
+      id
+      subject
+      chapter
+      difficulty
+      stem
+    }
+  }
+`;
+
 export const ADMIN_COURSE_DETAIL_QUERY = gql`
   query AdminCourseDetail($id: ID!) {
     adminCourseDetail(id: $id) {
@@ -423,6 +450,18 @@ export const ADMIN_COURSE_DETAIL_QUERY = gql`
           isFreePreview
           createdAt
           updatedAt
+          lessonQuestions {
+            id
+            position
+            question {
+              id
+              subject
+              chapter
+              difficulty
+              stem
+              is_archived
+            }
+          }
         }
       }
     }
@@ -440,11 +479,8 @@ export const ADMIN_LESSON_DETAIL_QUERY = gql`
       content
       videoUrl
       duration
-      position
       isPublished
       isFreePreview
-      createdAt
-      updatedAt
       module {
         id
         title
@@ -462,18 +498,12 @@ export const ADMIN_LESSON_DETAIL_QUERY = gql`
         fileSize
         mimeType
       }
-      lessonQuestions {
+      relatedQuestions {
         id
-        position
-        question {
-          id
-          stem
-          difficulty
-          chapterRecord {
-            subject
-            name
-          }
-        }
+        stem
+        difficulty
+        subject
+        chapter
       }
     }
   }
@@ -514,6 +544,22 @@ export const PUBLISH_COURSE_MUTATION = gql`
       status
       publishedAt
     }
+  }
+`;
+
+export const UNPUBLISH_COURSE_MUTATION = gql`
+  mutation UnpublishCourse($id: ID!) {
+    unpublishCourse(id: $id) {
+      id
+      status
+      publishedAt
+    }
+  }
+`;
+
+export const SET_LESSON_QUESTIONS_MUTATION = gql`
+  mutation SetLessonQuestions($lessonId: ID!, $questionIds: [ID!]!) {
+    setLessonQuestions(lessonId: $lessonId, questionIds: $questionIds)
   }
 `;
 

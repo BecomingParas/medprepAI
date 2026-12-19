@@ -1,4 +1,8 @@
+'use client';
+
 import Link from 'next/link';
+import { useQuery } from '@tanstack/react-query';
+import type { LucideIcon } from 'lucide-react';
 import {
   ArrowDown,
   ArrowRight,
@@ -10,75 +14,48 @@ import {
   Stethoscope,
 } from 'lucide-react';
 
-import { EntranceSyllabus } from '@/features/courses/entrance-syllabus';
-import type { SyllabusGroup } from '@sass-project/shared/entrance-syllabus-data';
+import { EntranceSyllabusContent } from '@/features/courses/entrance-syllabus';
+import {
+  entranceSyllabusGroupsOptions,
+  type EntranceSyllabusGroup,
+} from '@/lib/catalog';
 
 const syllabusPdf =
   'https://shisiradhikari.com.np/storage/uploads/library/files/syllabus_bachelor_program_revised__2026.pdf';
 
 const mecPortal = 'https://entrance.mec.gov.np/';
 
-const groups: {
-  id: SyllabusGroup;
-  roman: string;
-  title: string;
-  programs: string;
-  description: string;
-  image: string;
-  icon: typeof Stethoscope;
-  accent: string;
-}[] = [
-  {
-    id: 1,
-    roman: 'I',
-    title: 'Medical & Dental Sciences',
-    programs: 'MBBS · BDS · Nursing · BASLP',
-    description:
-      'Explore the entrance syllabus for medicine, dentistry, nursing and allied health programs.',
-    image:
-      'https://images.unsplash.com/photo-1559757175-0eb30cd8c063?auto=format&fit=crop&w=1000&q=85',
-    icon: Stethoscope,
-    accent: 'bg-[#DF301C]',
-  },
-  {
-    id: 2,
-    roman: 'II',
-    title: 'Allied Health Sciences',
-    programs: 'BAMS · MLT · MIT · BPT · Pharmacy',
-    description:
-      'Review the subject requirements for allied health and other related academic pathways.',
-    image:
-      'https://images.unsplash.com/photo-1579154204601-01588f351e67?auto=format&fit=crop&w=1000&q=85',
-    icon: Microscope,
-    accent: 'bg-[#00B7CD]',
-  },
-  {
-    id: 3,
-    roman: 'III',
-    title: 'Public Health',
-    programs: 'Bachelor in Public Health',
-    description:
-      'Understand the examination coverage for public health education and community healthcare.',
-    image:
-      'https://images.unsplash.com/photo-1505751172876-fa1923c5c528?auto=format&fit=crop&w=1000&q=85',
-    icon: GraduationCap,
-    accent: 'bg-[#FF9100]',
-  },
-  {
-    id: 4,
-    roman: 'IV',
-    title: 'Nursing & Midwifery',
-    programs: 'Nursing Science · Midwifery Science',
-    description:
-      'Explore the relevant entrance examination syllabus for nursing and midwifery pathways.',
-    image:
-      'https://images.unsplash.com/photo-1584515933487-779824d29309?auto=format&fit=crop&w=1000&q=85',
-    icon: BookOpen,
-    accent: 'bg-[#00B7CD]',
-  },
+const groupStyles: Record<number, { icon: LucideIcon; accent: string }> = {
+  1: { icon: Stethoscope, accent: 'bg-[#DF301C]' },
+  2: { icon: Microscope, accent: 'bg-[#00B7CD]' },
+  3: { icon: GraduationCap, accent: 'bg-[#FF9100]' },
+  4: { icon: BookOpen, accent: 'bg-[#00B7CD]' },
+};
+
+const romanValues: [number, string][] = [
+  [10, 'X'],
+  [9, 'IX'],
+  [5, 'V'],
+  [4, 'IV'],
+  [1, 'I'],
 ];
 
+function toRoman(number: number) {
+  let remainder = number;
+  let roman = '';
+  for (const [value, numeral] of romanValues) {
+    while (remainder >= value) {
+      roman += numeral;
+      remainder -= value;
+    }
+  }
+  return roman || String(number);
+}
+
 export default function EntranceSyllabusPage() {
+  const groupsQuery = useQuery(entranceSyllabusGroupsOptions());
+  const groups = groupsQuery.data ?? [];
+
   return (
     <div className="landing-page min-h-screen">
       {/* Hero */}
@@ -150,7 +127,7 @@ export default function EntranceSyllabusPage() {
               </span>
               <span className="flex items-center gap-2">
                 <GraduationCap className="size-4 text-[#FF9100]" />
-                Four program groups
+                {groups.length} published program groups
               </span>
             </div>
           </div>
@@ -204,7 +181,7 @@ export default function EntranceSyllabusPage() {
             </p>
 
             <h2 className="mt-3 text-3xl font-extrabold tracking-tight sm:text-4xl">
-              Explore the four syllabus groups.
+              Explore the syllabus groups.
             </h2>
 
             <p className="mt-4 text-sm leading-7 text-muted-foreground sm:text-base">
@@ -215,68 +192,94 @@ export default function EntranceSyllabusPage() {
 
           <span className="flex items-center gap-2 text-sm text-muted-foreground">
             <BookOpen className="size-4 text-[#DF301C]" />
-            Four examination groups
+            {groups.length} examination groups
           </span>
         </div>
 
-        <div className="mt-9 grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-          {groups.map((group) => {
-            const Icon = group.icon;
+        {groupsQuery.isPending && (
+          <p className="mt-9 rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">
+            Loading syllabus groups...
+          </p>
+        )}
+        {groupsQuery.isError && (
+          <p
+            role="alert"
+            className="mt-9 rounded-xl border border-destructive/30 p-8 text-center text-sm text-destructive"
+          >
+            Could not load syllabus groups: {groupsQuery.error.message}
+          </p>
+        )}
+        {groupsQuery.isSuccess &&
+          (groups.length === 0 ? (
+            <p className="mt-9 rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">
+              No published syllabus groups yet.
+            </p>
+          ) : (
+            <div className="mt-9 grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+              {groups.map((group) => {
+                const style = groupStyles[group.groupNumber] ?? {
+                  icon: BookOpen,
+                  accent: 'bg-[#00B7CD]',
+                };
+                const Icon = style.icon;
 
-            return (
-              <Link
-                key={group.id}
-                href={`#group-${group.id}`}
-                className="group overflow-hidden rounded-2xl border border-border/70 bg-card transition-all duration-300 hover:-translate-y-1 hover:border-[#00B7CD]/60 hover:shadow-xl"
-              >
-                <div className="relative h-40 overflow-hidden bg-muted">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={group.image}
-                    alt={`${group.title} academic field`}
-                    loading="lazy"
-                    className="size-full object-cover transition-transform duration-700 group-hover:scale-110"
-                  />
+                return (
+                  <Link
+                    key={group.id}
+                    href={`#group-${group.groupNumber}`}
+                    className="group overflow-hidden rounded-2xl border border-border/70 bg-card transition-all duration-300 hover:-translate-y-1 hover:border-[#00B7CD]/60 hover:shadow-xl"
+                  >
+                    <div className="relative h-40 overflow-hidden bg-muted">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={group.image}
+                        alt={`${group.title} academic field`}
+                        loading="lazy"
+                        className="size-full object-cover transition-transform duration-700 group-hover:scale-110"
+                      />
 
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent" />
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent" />
 
-                  <div className="absolute left-4 top-4 flex items-center gap-2 rounded-full border border-white/20 bg-black/30 px-3 py-1.5 text-xs font-bold text-white backdrop-blur-md">
-                    <span className={`size-1.5 rounded-full ${group.accent}`} />
-                    GROUP {group.roman}
-                  </div>
+                      <div className="absolute left-4 top-4 flex items-center gap-2 rounded-full border border-white/20 bg-black/30 px-3 py-1.5 text-xs font-bold text-white backdrop-blur-md">
+                        <span
+                          className={`size-1.5 rounded-full ${style.accent}`}
+                        />
+                        GROUP {toRoman(group.groupNumber)}
+                      </div>
 
-                  <div className="absolute bottom-4 left-4 grid size-10 place-items-center rounded-xl border border-white/20 bg-white/15 text-white backdrop-blur-md">
-                    <Icon className="size-5" />
-                  </div>
-                </div>
+                      <div className="absolute bottom-4 left-4 grid size-10 place-items-center rounded-xl border border-white/20 bg-white/15 text-white backdrop-blur-md">
+                        <Icon className="size-5" />
+                      </div>
+                    </div>
 
-                <div className="p-5">
-                  <h3 className="text-lg font-bold tracking-tight transition-colors group-hover:text-[#A62316] dark:group-hover:text-[#FF9100]">
-                    {group.title}
-                  </h3>
+                    <div className="p-5">
+                      <h3 className="text-lg font-bold tracking-tight transition-colors group-hover:text-[#A62316] dark:group-hover:text-[#FF9100]">
+                        {group.title}
+                      </h3>
 
-                  <p className="mt-2 text-xs font-semibold leading-5 text-[#A62316] dark:text-[#FF9100]">
-                    {group.programs}
-                  </p>
+                      <p className="mt-2 text-xs font-semibold leading-5 text-[#A62316] dark:text-[#FF9100]">
+                        {group.programs}
+                      </p>
 
-                  <p className="mt-3 text-sm leading-6 text-muted-foreground">
-                    {group.description}
-                  </p>
+                      <p className="mt-3 text-sm leading-6 text-muted-foreground">
+                        {group.description}
+                      </p>
 
-                  <div className="mt-5 flex items-center justify-between border-t border-border/70 pt-4">
-                    <span className="text-sm font-bold text-foreground">
-                      View syllabus
-                    </span>
+                      <div className="mt-5 flex items-center justify-between border-t border-border/70 pt-4">
+                        <span className="text-sm font-bold text-foreground">
+                          View syllabus
+                        </span>
 
-                    <span className="grid size-8 place-items-center rounded-lg bg-[#DF301C]/10 text-[#A62316] transition-all group-hover:translate-x-1 group-hover:bg-[#DF301C] group-hover:text-white dark:text-[#FF9100]">
-                      <ArrowRight className="size-4" />
-                    </span>
-                  </div>
-                </div>
-              </Link>
-            );
-          })}
-        </div>
+                        <span className="grid size-8 place-items-center rounded-lg bg-[#DF301C]/10 text-[#A62316] transition-all group-hover:translate-x-1 group-hover:bg-[#DF301C] group-hover:text-white dark:text-[#FF9100]">
+                          <ArrowRight className="size-4" />
+                        </span>
+                      </div>
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          ))}
       </section>
 
       {/* Syllabus content */}
@@ -297,42 +300,47 @@ export default function EntranceSyllabusPage() {
             </p>
           </div>
 
-          <div className="space-y-8">
-            {groups.map((group) => (
-              <div
-                key={group.id}
-                id={`group-${group.id}`}
-                className="scroll-mt-24"
-              >
-                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <div className="grid size-10 place-items-center rounded-xl bg-[#FF9100] text-sm font-extrabold text-[#2C251E]">
-                      {group.roman}
+          {groupsQuery.isSuccess && groups.length > 0 && (
+            <div className="space-y-8">
+              {groups.map((group: EntranceSyllabusGroup) => (
+                <div
+                  key={group.id}
+                  id={`group-${group.groupNumber}`}
+                  className="scroll-mt-24"
+                >
+                  <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <div className="grid size-10 place-items-center rounded-xl bg-[#FF9100] text-sm font-extrabold text-[#2C251E]">
+                        {toRoman(group.groupNumber)}
+                      </div>
+
+                      <div>
+                        <p className="text-xs font-bold uppercase tracking-wider text-[#A62316] dark:text-[#FF9100]">
+                          Examination group {toRoman(group.groupNumber)}
+                        </p>
+                        <h3 className="text-lg font-bold">{group.title}</h3>
+                      </div>
                     </div>
 
-                    <div>
-                      <p className="text-xs font-bold uppercase tracking-wider text-[#A62316] dark:text-[#FF9100]">
-                        Examination group {group.roman}
-                      </p>
-                      <h3 className="text-lg font-bold">{group.title}</h3>
-                    </div>
+                    <Link
+                      href="#syllabus-groups"
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-muted-foreground transition-colors hover:text-[#A62316] dark:hover:text-[#FF9100]"
+                    >
+                      Back to groups
+                      <ArrowRight className="size-3.5" />
+                    </Link>
                   </div>
 
-                  <Link
-                    href="#syllabus-groups"
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-muted-foreground transition-colors hover:text-[#A62316] dark:hover:text-[#FF9100]"
-                  >
-                    Back to groups
-                    <ArrowRight className="size-3.5" />
-                  </Link>
+                  <div className="rounded-2xl border border-border/70 bg-card p-2 shadow-sm sm:p-4">
+                    <EntranceSyllabusContent
+                      syllabus={group}
+                      headingId={`entrance-syllabus-heading-${group.groupNumber}`}
+                    />
+                  </div>
                 </div>
-
-                <div className="rounded-2xl border border-border/70 bg-card p-2 shadow-sm sm:p-4">
-                  <EntranceSyllabus group={group.id} />
-                </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
       </section>
 

@@ -100,7 +100,7 @@ export default function Admin() {
           href="/admin/content-courses"
           className="rounded-xl border bg-card p-4 transition-colors hover:bg-muted/60"
         >
-          <p className="font-semibold">Learning Content</p>
+          <p className="font-semibold">Course management</p>
           <p className="mt-1 text-sm text-muted-foreground">
             Create and manage courses, modules and theory lessons.
           </p>
@@ -109,7 +109,7 @@ export default function Admin() {
           href="/admin/courses"
           className="rounded-xl border bg-card p-4 transition-colors hover:bg-muted/60"
         >
-          <p className="font-semibold">Course catalog</p>
+          <p className="font-semibold">Program catalog</p>
           <p className="mt-1 text-sm text-muted-foreground">
             Add, edit, publish or remove entrance programs.
           </p>

@@ -57,6 +57,9 @@ export const learningTypeDefs = `#graphql
     bookmarks: [LearningBookmark!]!
     chapters: [LearningChapter!]!
     isAdmin: Boolean!
+    canManageUsers: Boolean!
+    roleKeys: [String!]!
+    permissions: [String!]!
     dailyQuestionGoal: Int!
   }
 
@@ -223,6 +226,8 @@ export const learningTypeDefs = `#graphql
     groupNumber: Int!
     title: String!
     programs: String!
+    description: String!
+    image: String!
     subjects: [EntranceSyllabusSubject!]!
     position: Int!
     isPublished: Boolean!
@@ -289,18 +294,58 @@ export const learningTypeDefs = `#graphql
     groupNumber: Int!
     title: String!
     programs: String!
+    description: String!
+    image: String!
     subjects: [EntranceSyllabusSubjectInput!]!
     position: Int!
     isPublished: Boolean!
   }
 
+  type AdminOverview {
+    totalStudents: Int!
+    activeStudents: Int!
+    totalTeachers: Int!
+    totalCourses: Int!
+    publishedCourses: Int!
+    totalQuestions: Int!
+    totalExams: Int!
+    publishedExams: Int!
+    totalEnrollments: Int!
+    totalRevenue: Float!
+    studentRegistrations: [StudentRegistrationDay!]!
+  }
+
+  type StudentRegistrationDay {
+    date: String!
+    registrations: Int!
+  }
+
+  type AdminUser {
+    id: ID!
+    name: String!
+    email: String!
+    role: String!
+    createdAt: DateTime!
+    courseCount: Int!
+    enrollmentCount: Int!
+    attemptCount: Int!
+  }
+
+  type AdminUserPage {
+    users: [AdminUser!]!
+    total: Int!
+  }
+
   extend type Query {
+    adminOverview(range: String!): AdminOverview!
+    adminUsers(role: String!, search: String, limit: Int!, offset: Int!): AdminUserPage!
     learningData: LearningData!
     attemptHistory(limit: Int!, offset: Int!): AttemptHistoryPage!
     questionFeedback(questionId: ID!): AnswerFeedback
     dashboardAnalytics(range: String, timeZone: String): DashboardAnalytics!
     courseCurriculum(slug: String!): CourseCurriculum
     adminCourseCurriculum(slug: String!): CourseCurriculum
+    catalogProgram(slug: String!): CatalogProgram
     catalogPrograms: [CatalogProgram!]!
     adminCatalogPrograms: [CatalogProgram!]!
     entranceSyllabusGroups: [EntranceSyllabusGroup!]!
@@ -346,6 +391,9 @@ export const LEARNING_DATA_QUERY = `query LearningData {
     bookmarks { question_id }
     chapters { id subject name overview }
     isAdmin
+    canManageUsers
+    roleKeys
+    permissions
     dailyQuestionGoal
   }
 }`;
@@ -483,6 +531,12 @@ export const CATALOG_PROGRAMS_QUERY = `query CatalogPrograms {
   }
 }`;
 
+export const CATALOG_PROGRAM_QUERY = `query CatalogProgram($slug: String!) {
+  catalogProgram(slug: $slug) {
+    id name slug description category image position isPublished
+  }
+}`;
+
 export const ADMIN_CATALOG_PROGRAMS_QUERY = `query AdminCatalogPrograms {
   adminCatalogPrograms {
     id name slug description category image position isPublished
@@ -491,7 +545,7 @@ export const ADMIN_CATALOG_PROGRAMS_QUERY = `query AdminCatalogPrograms {
 
 export const ENTRANCE_SYLLABUS_GROUPS_QUERY = `query EntranceSyllabusGroups {
   entranceSyllabusGroups {
-    id groupNumber title programs position isPublished
+    id groupNumber title programs description image position isPublished
     subjects {
       name questions color
       topics { name questions coverage }
@@ -501,10 +555,45 @@ export const ENTRANCE_SYLLABUS_GROUPS_QUERY = `query EntranceSyllabusGroups {
 
 export const ADMIN_ENTRANCE_SYLLABUS_GROUPS_QUERY = `query AdminEntranceSyllabusGroups {
   adminEntranceSyllabusGroups {
-    id groupNumber title programs position isPublished
+    id groupNumber title programs description image position isPublished
     subjects {
       name questions color
       topics { name questions coverage }
+    }
+  }
+}`;
+
+export const ADMIN_OVERVIEW_QUERY = `query AdminOverview($range: String!) {
+  adminOverview(range: $range) {
+    totalStudents
+    activeStudents
+    totalTeachers
+    totalCourses
+    publishedCourses
+    totalQuestions
+    totalExams
+    publishedExams
+    totalEnrollments
+    totalRevenue
+    studentRegistrations {
+      date
+      registrations
+    }
+  }
+}`;
+
+export const ADMIN_USERS_QUERY = `query AdminUsers($role: String!, $search: String, $limit: Int!, $offset: Int!) {
+  adminUsers(role: $role, search: $search, limit: $limit, offset: $offset) {
+    total
+    users {
+      id
+      name
+      email
+      role
+      createdAt
+      courseCount
+      enrollmentCount
+      attemptCount
     }
   }
 }`;

@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { FileText, Pencil, Plus, Trash2 } from 'lucide-react';
+import { FileText, ImagePlus, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
@@ -43,15 +43,29 @@ import {
   type EntranceSyllabusGroupInput,
   type SyllabusSubject,
   type SyllabusTopic,
+  type SyllabusColor,
 } from '@/lib/catalog';
 
-const syllabusColors = ['blue', 'green', 'violet', 'amber', 'rose', 'slate'];
+const syllabusColors: SyllabusColor[] = [
+  'blue',
+  'green',
+  'violet',
+  'amber',
+  'rose',
+  'slate',
+];
+
+function isSyllabusColor(color: string): color is SyllabusColor {
+  return syllabusColors.some((value) => value === color);
+}
 
 function newGroup(groupNumber: number): EntranceSyllabusGroupInput {
   return {
     groupNumber,
     title: `Group ${groupNumber}`,
     programs: '',
+    description: '',
+    image: '',
     subjects: [
       {
         name: '',
@@ -122,10 +136,7 @@ export default function AdminSyllabus() {
     setEditing((current) => (current ? { ...current, ...update } : current));
   }
 
-  function updateSubject(
-    index: number,
-    update: Partial<SyllabusSubject>,
-  ) {
+  function updateSubject(index: number, update: Partial<SyllabusSubject>) {
     setEditing((current) =>
       current
         ? {
@@ -239,6 +250,9 @@ export default function AdminSyllabus() {
                 </div>
                 <p className="mt-1 text-sm text-muted-foreground">
                   {group.programs}
+                </p>
+                <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">
+                  {group.description}
                 </p>
               </div>
               <div className="flex shrink-0 gap-2">
@@ -375,6 +389,36 @@ export default function AdminSyllabus() {
                   />
                 </div>
               </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="syllabus-description">Card description</Label>
+                  <Textarea
+                    id="syllabus-description"
+                    value={editing.description}
+                    onChange={(event) =>
+                      updateEditing({ description: event.target.value })
+                    }
+                    required
+                    rows={3}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="syllabus-image">Card image URL</Label>
+                  <Input
+                    id="syllabus-image"
+                    type="url"
+                    value={editing.image}
+                    onChange={(event) =>
+                      updateEditing({ image: event.target.value })
+                    }
+                    required
+                  />
+                  <p className="flex items-center gap-1 text-xs text-muted-foreground">
+                    <ImagePlus aria-hidden="true" className="size-3.5" />
+                    Use a public image URL.
+                  </p>
+                </div>
+              </div>
 
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-3">
@@ -399,7 +443,9 @@ export default function AdminSyllabus() {
                     className="space-y-4 rounded-xl border p-4"
                   >
                     <div className="flex items-start justify-between gap-3">
-                      <h4 className="font-medium">Subject {subjectIndex + 1}</h4>
+                      <h4 className="font-medium">
+                        Subject {subjectIndex + 1}
+                      </h4>
                       <Button
                         type="button"
                         variant="ghost"
@@ -456,9 +502,11 @@ export default function AdminSyllabus() {
                         </Label>
                         <Select
                           value={subject.color}
-                          onValueChange={(color) =>
-                            updateSubject(subjectIndex, { color })
-                          }
+                          onValueChange={(color) => {
+                            if (isSyllabusColor(color)) {
+                              updateSubject(subjectIndex, { color });
+                            }
+                          }}
                         >
                           <SelectTrigger id={`subject-color-${subjectIndex}`}>
                             <SelectValue />

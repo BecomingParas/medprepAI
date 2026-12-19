@@ -3,8 +3,8 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BookOpen, Eye, Pencil, Plus, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { BookOpen, Eye, Pencil, Plus, Search, Star, Trash2 } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -38,10 +38,12 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import {
   adminCoursesOptions,
+  adminInstructorsOptions,
   createCourse,
   updateCourse,
   deleteCourse,
   publishCourse,
+  unpublishCourse,
   type Course,
   type CourseInput,
   type CourseLevel,
@@ -67,6 +69,7 @@ function newCourse(): CourseInput {
     slug: '',
     description: '',
     thumbnail: '',
+    instructorId: '',
     level: 'BEGINNER',
     price: 0,
     currency: 'NPR',
@@ -80,6 +83,7 @@ function toInput(course: Course): CourseInput {
     slug: course.slug,
     description: course.description,
     thumbnail: course.thumbnail,
+    instructorId: course.instructor.id,
     level: course.level,
     price: course.price,
     currency: course.currency,
@@ -101,12 +105,76 @@ export default function AdminCourseManagement() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const coursesQuery = useQuery(adminCoursesOptions());
+  const instructorsQuery = useQuery(adminInstructorsOptions());
   const [editing, setEditing] = useState<EditingCourse | null>(null);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | CourseStatus>('ALL');
+  const [levelFilter, setLevelFilter] = useState<'ALL' | CourseLevel>('ALL');
+  const [featuredOnly, setFeaturedOnly] = useState(false);
+  const [sortBy, setSortBy] = useState<'updated' | 'title'>('updated');
 
   const refresh = async () => {
-    await queryClient.invalidateQueries({ queryKey: ['admin', 'courses'] });
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['admin', 'courses'] }),
+      queryClient.invalidateQueries({ queryKey: ['courses', 'published'] }),
+    ]);
   };
   const onError = (error: Error) => toast.error(error.message);
+  const courses = coursesQuery.data ?? [];
+  const query = search.trim().toLowerCase();
+  const filteredCourses = useMemo(
+    () =>
+      courses
+        .filter((course) => {
+          const matchesSearch =
+            !query ||
+            `${course.title} ${course.slug} ${course.description ?? ''} ${course.instructor.name}`
+              .toLowerCase()
+              .includes(query);
+          const matchesStatus =
+            statusFilter === 'ALL' || course.status === statusFilter;
+          const matchesLevel =
+            levelFilter === 'ALL' || course.level === levelFilter;
+          return (
+            matchesSearch &&
+            matchesStatus &&
+            matchesLevel &&
+            (!featuredOnly || course.isFeatured)
+          );
+        })
+        .sort((left, right) =>
+          sortBy === 'title'
+            ? left.title.localeCompare(right.title)
+            : right.updatedAt.localeCompare(left.updatedAt),
+        ),
+    [courses, featuredOnly, levelFilter, query, sortBy, statusFilter],
+  );
+  const courseStats = useMemo(
+    () => ({
+      total: courses.length,
+      published: courses.filter((course) => course.status === 'PUBLISHED').length,
+      drafts: courses.filter(
+        (course) => course.status === 'DRAFT' || course.status === 'REVIEW',
+      ).length,
+      enrollments: courses.reduce(
+        (total, course) => total + (course._count?.enrollments ?? 0),
+        0,
+      ),
+    }),
+    [courses],
+  );
+  const hasFilters =
+    search.length > 0 ||
+    statusFilter !== 'ALL' ||
+    levelFilter !== 'ALL' ||
+    featuredOnly;
+
+  function clearFilters() {
+    setSearch('');
+    setStatusFilter('ALL');
+    setLevelFilter('ALL');
+    setFeaturedOnly(false);
+  }
 
   const createMutation = useMutation({
     mutationFn: createCourse,
@@ -149,17 +217,31 @@ export default function AdminCourseManagement() {
     onError,
   });
 
+  const unpublishMutation = useMutation({
+    mutationFn: unpublishCourse,
+    onSuccess: async () => {
+      toast.success('Course unpublished.');
+      await refresh();
+    },
+    onError,
+  });
+
   function updateEditing(update: Partial<EditingCourse>) {
     setEditing((current) => (current ? { ...current, ...update } : current));
   }
 
   function handleSave() {
     if (!editing) return;
+    const { id, ...courseInput } = editing;
+    const input = {
+      ...courseInput,
+      instructorId: courseInput.instructorId || undefined,
+    };
 
-    if (editing.id) {
-      updateMutation.mutate({ id: editing.id, input: editing });
+    if (id) {
+      updateMutation.mutate({ id, input });
     } else {
-      createMutation.mutate(editing);
+      createMutation.mutate(input);
     }
   }
 
@@ -179,7 +261,7 @@ export default function AdminCourseManagement() {
           </p>
           <h1 className="mt-2 font-display text-3xl font-extrabold">Courses</h1>
           <p className="mt-2 max-w-xl text-sm leading-6 text-muted-foreground">
-            Create and manage MBBS entrance preparation courses. Add subjects, chapters and theory content.
+            Create courses, organize lessons, and track publishing status and enrollment.
           </p>
         </div>
         <Button onClick={() => setEditing(newCourse())}>
@@ -197,8 +279,118 @@ export default function AdminCourseManagement() {
         </p>
       )}
       {coursesQuery.isSuccess && (
+        <>
+          <section
+            aria-label="Course overview"
+            className="mt-8 grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
+          >
+            {[
+              { label: 'Total courses', value: courseStats.total },
+              { label: 'Published', value: courseStats.published },
+              { label: 'Draft / review', value: courseStats.drafts },
+              { label: 'Enrollments', value: courseStats.enrollments },
+            ].map((stat) => (
+              <div key={stat.label} className="rounded-xl border bg-card p-4">
+                <p className="text-sm text-muted-foreground">{stat.label}</p>
+                <p className="mt-2 font-display text-2xl font-bold">
+                  {stat.value}
+                </p>
+              </div>
+            ))}
+          </section>
+
+          <div className="mt-8 space-y-3">
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(16rem,1fr)_repeat(3,minmax(9rem,auto))_auto_auto]">
+              <label className="relative">
+                <Search
+                  aria-hidden="true"
+                  className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                />
+                <Input
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder="Search title, slug, or instructor"
+                  aria-label="Search courses"
+                  className="pl-9"
+                />
+              </label>
+              <Select
+                value={statusFilter}
+                onValueChange={(value) =>
+                  setStatusFilter(value as 'ALL' | CourseStatus)
+                }
+              >
+                <SelectTrigger aria-label="Filter by course status">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL">All statuses</SelectItem>
+                  {Object.keys(statusColors).map((status) => (
+                    <SelectItem key={status} value={status}>
+                      {status}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Select
+                value={levelFilter}
+                onValueChange={(value) =>
+                  setLevelFilter(value as 'ALL' | CourseLevel)
+                }
+              >
+                <SelectTrigger aria-label="Filter by course level">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL">All levels</SelectItem>
+                  {Object.entries(levelLabels).map(([level, label]) => (
+                    <SelectItem key={level} value={level}>
+                      {label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Select
+                value={sortBy}
+                onValueChange={(value) =>
+                  setSortBy(value as 'updated' | 'title')
+                }
+              >
+                <SelectTrigger aria-label="Sort courses">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="updated">Recently updated</SelectItem>
+                  <SelectItem value="title">Title A–Z</SelectItem>
+                </SelectContent>
+              </Select>
+              <Button
+                type="button"
+                variant={featuredOnly ? 'default' : 'outline'}
+                aria-pressed={featuredOnly}
+                onClick={() => setFeaturedOnly((current) => !current)}
+              >
+                <Star aria-hidden="true" className="size-4" />
+                Featured
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={clearFilters}
+                disabled={!hasFilters}
+              >
+                Clear
+              </Button>
+            </div>
+            <p className="text-sm text-muted-foreground" aria-live="polite">
+              Showing {filteredCourses.length} of {courses.length} courses
+            </p>
+          </div>
+        </>
+      )}
+      {coursesQuery.isSuccess && (
         <ul className="mt-8 space-y-3">
-          {coursesQuery.data.map((course) => (
+          {filteredCourses.map((course) => (
             <li
               key={course.id}
               className="flex flex-wrap items-center justify-between gap-4 rounded-xl border bg-card p-5"
@@ -221,12 +413,12 @@ export default function AdminCourseManagement() {
                 )}
                 <div className="mt-2 flex flex-wrap gap-4 text-xs text-muted-foreground">
                   <span>/{course.slug}</span>
-                  {(course as any)._count && (
+                  {course._count && (
                     <>
                       <span>·</span>
-                      <span>{(course as any)._count.modules} modules</span>
+                      <span>{course._count.modules} modules</span>
                       <span>·</span>
-                      <span>{(course as any)._count.enrollments} students</span>
+                      <span>{course._count.enrollments} students</span>
                     </>
                   )}
                 </div>
@@ -248,7 +440,16 @@ export default function AdminCourseManagement() {
                 >
                   <Pencil aria-hidden="true" className="size-4" />
                 </Button>
-                {course.status === 'DRAFT' && (
+                {course.status === 'PUBLISHED' ? (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => unpublishMutation.mutate(course.id)}
+                    disabled={unpublishMutation.isPending}
+                  >
+                    Unpublish
+                  </Button>
+                ) : (
                   <Button
                     variant="default"
                     size="sm"
@@ -293,9 +494,23 @@ export default function AdminCourseManagement() {
               </div>
             </li>
           ))}
-          {coursesQuery.data.length === 0 && (
-            <li className="rounded-xl border border-dashed p-12 text-center text-sm text-muted-foreground">
-              No courses yet. Create your first MBBS entrance preparation course.
+          {filteredCourses.length === 0 && (
+            <li className="rounded-xl border border-dashed p-12 text-center">
+              <p className="text-sm text-muted-foreground">
+                {courses.length === 0
+                  ? 'No courses yet. Create your first course.'
+                  : 'No courses match your search and filters.'}
+              </p>
+              {courses.length > 0 && (
+                <Button
+                  type="button"
+                  variant="link"
+                  className="mt-2"
+                  onClick={clearFilters}
+                >
+                  Clear filters
+                </Button>
+              )}
             </li>
           )}
         </ul>
@@ -381,6 +596,43 @@ export default function AdminCourseManagement() {
                       ))}
                     </SelectContent>
                   </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="course-instructor">Instructor</Label>
+                  <Select
+                    value={editing.instructorId || 'current-account'}
+                    onValueChange={(value) =>
+                      updateEditing({
+                        instructorId:
+                          value === 'current-account' ? '' : value,
+                      })
+                    }
+                  >
+                    <SelectTrigger id="course-instructor">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="current-account">
+                        Current admin account
+                      </SelectItem>
+                      {instructorsQuery.data?.map((instructor) => (
+                        <SelectItem key={instructor.id} value={instructor.id}>
+                          {instructor.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {instructorsQuery.isError && (
+                    <p role="alert" className="text-xs text-destructive">
+                      Could not load instructors:{' '}
+                      {instructorsQuery.error.message}
+                    </p>
+                  )}
+                  {instructorsQuery.isPending && (
+                    <p className="text-xs text-muted-foreground">
+                      Loading instructor list…
+                    </p>
+                  )}
                 </div>
               </div>
               <div className="space-y-2">

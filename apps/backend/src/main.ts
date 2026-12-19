@@ -8,12 +8,17 @@ import 'dotenv/config';
 import { ApolloServer } from '@apollo/server';
 import { ApolloServerPluginDrainHttpServer } from '@apollo/server/plugin/drainHttpServer';
 import { expressMiddleware } from '@as-integrations/express5';
-import { coursesTypeDefs, learningTypeDefs, todoTypeDefs } from '@sass-project/contracts';
-import { getAuth } from '@sass-project/auth';
+import {
+  adminTypeDefs,
+  coursesTypeDefs,
+  learningTypeDefs,
+  todoTypeDefs,
+} from '@sass-project/contracts';
+import { getAuth, getEffectiveAuthorization } from '@sass-project/auth';
 import { prisma } from '@sass-project/database';
 import cookieParser from 'cookie-parser';
 import express from 'express';
-import rateLimit from 'express-rate-limit';
+import { rateLimit } from 'express-rate-limit';
 import {
   GraphQLError,
   Kind,
@@ -25,6 +30,7 @@ import { createServer, type IncomingHttpHeaders } from 'http';
 import * as path from 'path';
 import { learningResolvers } from './learning.resolvers.js';
 import { analyticsResolvers } from './features/analytics/analytics.resolvers.js';
+import { adminResolvers } from './features/admin/admin.resolvers.js';
 import { attemptsResolvers } from './features/attempts/attempts.resolvers.js';
 import { courseResolvers } from './features/courses/courses.resolvers.js';
 import { examinationResolvers } from './features/examinations/examinations.resolvers.js';
@@ -32,7 +38,17 @@ import { lessonResolvers } from './features/lessons/lessons.resolvers.js';
 import { preferencesResolvers } from './features/preferences/preferences.resolvers.js';
 import { studySessionResolvers } from './features/study-sessions/study-sessions.resolvers.js';
 import { todoResolvers } from './todo.resolvers.js';
-import { PaymentsService } from './payments/payments.service.js';
+import {
+  PaymentNotConfirmedError,
+  PaymentSubscriptionConflictError,
+  PaymentsService,
+} from './payments/payments.service.js';
+import { PaymentMethod } from './payments/dto/initiate-payment.dto.js';
+import {
+  EsewaVerificationResponseError,
+  EsewaVerificationUnavailableError,
+} from './payments/providers/esewa/esewa.service.js';
+import { paymentVerificationInput } from './payments/verification-input.js';
 import {
   requireAuth,
   type AuthenticatedRequest,
@@ -81,6 +97,14 @@ const paymentLimiter = rateLimit({
   legacyHeaders: false,
 });
 
+const paymentVerificationLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  message: { error: 'Too many verification attempts. Please try again later.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
 const subscriptionLimiter = rateLimit({
   windowMs: 60 * 60 * 1000, // 1 hour
   max: 3, // Max 3 subscription creations per hour
@@ -101,10 +125,17 @@ app.post(
   async (req: AuthenticatedRequest, res) => {
     try {
       const userId = req.user!.id; // From authenticated session
-      const { subscriptionId, method = 'ESEWA' } = req.body;
+      const subscriptionId =
+        typeof req.body?.subscriptionId === 'string'
+          ? req.body.subscriptionId
+          : '';
+      const requestedMethod: unknown = req.body?.method ?? PaymentMethod.ESEWA;
 
       if (!subscriptionId) {
         return res.status(400).json({ error: 'Subscription ID required' });
+      }
+      if (requestedMethod !== PaymentMethod.ESEWA) {
+        return res.status(400).json({ error: 'Unsupported payment method' });
       }
 
       // Find subscription and validate ownership
@@ -133,76 +164,37 @@ app.post(
         });
       }
 
-      // Check for existing pending payment
-      const existingPayment = await prisma.payment.findFirst({
-        where: {
-          subscriptionId,
-          status: 'PENDING',
-        },
-        orderBy: { createdAt: 'desc' },
-      });
-
-      if (existingPayment) {
-        // Reuse existing payment instead of creating duplicate
-        const { paymentUrl, formData } =
-          paymentsService['esewaService'].initiatePayment(
-            existingPayment.id,
-            amount,
-            0,
-            0,
-            0,
-          );
-
-        console.log(
-          '[Payment] Resuming existing payment:',
-          existingPayment.id,
-        );
-
-        return res.json({
-          paymentId: existingPayment.id,
-          paymentUrl,
-          formData,
-          method: 'ESEWA',
-          note: 'Resuming existing payment',
-        });
-      }
-
       // Initiate payment through service
       const result = await paymentsService.initiatePayment(userId, {
         subscriptionId,
         amount,
-        method: method as any,
+        method: PaymentMethod.ESEWA,
       });
 
       console.log('[Payment] Initiated:', result.paymentId);
 
-      // Audit log
-      await logPaymentEvent(userId, 'PAYMENT_INITIATED', {
-        paymentId: result.paymentId,
-        subscriptionId,
-        amount,
-        method,
-      });
-
-      res.json(result);
-    } catch (error: any) {
+      return res.json(result);
+    } catch (error: unknown) {
       console.error('[Payment] Initiation error:', error);
-      res.status(400).json({ error: error.message });
+      const message =
+        error instanceof Error ? error.message : 'Payment initiation failed';
+      return res.status(400).json({ error: message });
     }
   },
 );
 
-app.get('/api/payments/verify', async (req, res) => {
+app.get('/api/payments/verify', paymentVerificationLimiter, async (req, res) => {
   try {
     // Note: This endpoint is called by eSewa callback
     // Cannot require session auth because eSewa server calls it
     // Security via signature verification instead
-    const result = await paymentsService.verifyPayment(req.query as any);
+    const verificationInput = paymentVerificationInput(req.query);
+    const result = await paymentsService.verifyPayment(verificationInput);
 
-    console.log('[Payment] Verified:', req.query.transaction_uuid);
+    console.log('[Payment] Verified:', verificationInput.transactionUuid);
 
     // Audit log if successful
-    if (result.success && result.payment) {
+    if (result.success && result.payment && !result.alreadyProcessed) {
       await logPaymentEvent(result.payment.userId, 'PAYMENT_COMPLETED', {
         paymentId: result.payment.id,
         subscriptionId: result.payment.subscriptionId,
@@ -212,22 +204,20 @@ app.get('/api/payments/verify', async (req, res) => {
     }
 
     res.json(result);
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('[Payment] Verification error:', error);
-
-    // Audit log failure
-    if (req.query.transaction_uuid) {
-      await logPaymentEvent(
-        'unknown',
-        'PAYMENT_FAILED',
-        {
-          paymentId: req.query.transaction_uuid as string,
-          reason: error.message,
-        },
-      );
-    }
-
-    res.status(400).json({ error: error.message });
+    const message =
+      error instanceof Error ? error.message : 'Payment verification failed';
+    const status =
+      error instanceof PaymentNotConfirmedError
+        ? 409
+        : error instanceof PaymentSubscriptionConflictError
+          ? 409
+        : error instanceof EsewaVerificationUnavailableError ||
+            error instanceof EsewaVerificationResponseError
+          ? 502
+          : 400;
+    res.status(status).json({ error: message });
   }
 });
 
@@ -237,11 +227,15 @@ app.get(
   async (req: AuthenticatedRequest, res) => {
     try {
       const userId = req.user!.id; // From authenticated session
-      const payment = await paymentsService.getPayment(req.params.id, userId);
-      res.json(payment);
+      const paymentId = req.params.id;
+      if (typeof paymentId !== 'string') {
+        return res.status(400).json({ error: 'Invalid payment ID' });
+      }
+      const payment = await paymentsService.getPayment(paymentId, userId);
+      return res.json(payment);
     } catch (error: any) {
       console.error('[Payment] Get payment error:', error);
-      res.status(400).json({ error: error.message });
+      return res.status(400).json({ error: error.message });
     }
   },
 );
@@ -334,14 +328,14 @@ app.post(
         amount: parseFloat(subscription.priceNPR.toString()),
       });
 
-      res.json({
+      return res.json({
         success: true,
         subscription,
         message: 'Subscription created. Proceed to payment.',
       });
     } catch (error: any) {
       console.error('[Subscription] Creation error:', error);
-      res.status(400).json({ error: error.message });
+      return res.status(400).json({ error: error.message });
     }
   },
 );
@@ -485,6 +479,17 @@ const queryLimitsRule: ValidationRule = (context) => {
 
   return {
     OperationDefinition(node) {
+      // Skip validation for introspection queries
+      const isIntrospection = node.selectionSet.selections.some(
+        (selection) =>
+          selection.kind === Kind.FIELD &&
+          (selection.name.value === '__schema' || selection.name.value === '__type')
+      );
+      
+      if (isIntrospection) {
+        return; // Allow introspection queries to bypass depth limit
+      }
+
       const violation = findQueryLimitViolation(
         node.selectionSet,
         fragments,
@@ -529,7 +534,7 @@ app.get('/api', (req, res) => {
 const httpServer = createServer(app);
 
 const graphqlServer = new ApolloServer({
-  typeDefs: [todoTypeDefs, learningTypeDefs, coursesTypeDefs],
+  typeDefs: [todoTypeDefs, learningTypeDefs, coursesTypeDefs, adminTypeDefs],
   resolvers: {
     Query: {
       ...todoResolvers.Query,
@@ -537,6 +542,7 @@ const graphqlServer = new ApolloServer({
       ...courseResolvers.Query,
       ...attemptsResolvers.Query,
       ...analyticsResolvers.Query,
+      ...adminResolvers.Query,
     },
     Mutation: {
       ...todoResolvers.Mutation,
@@ -547,6 +553,7 @@ const graphqlServer = new ApolloServer({
       ...attemptsResolvers.Mutation,
       ...studySessionResolvers.Mutation,
       ...examinationResolvers.Mutation,
+      ...adminResolvers.Mutation,
     },
     Todo: todoResolvers.Todo,
     LearningQuestion: learningResolvers.LearningQuestion,
@@ -617,7 +624,15 @@ async function startServer() {
         const session = await auth.api.getSession({
           headers: toWebHeaders(req.headers),
         });
-        return { prisma, user: session?.user ?? null };
+        if (!session?.user) return { prisma, user: null };
+        const authorization = await getEffectiveAuthorization(
+          session.user.id,
+          typeof session.user.role === 'string' ? session.user.role : '',
+        );
+        return {
+          prisma,
+          user: { ...session.user, ...authorization },
+        };
       },
     }),
   );

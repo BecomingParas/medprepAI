@@ -6,7 +6,7 @@ import { PERMISSIONS } from '@sass-project/shared';
 import AdminCourses from '@/features/pages/admin-courses';
 
 export const metadata: Metadata = {
-  title: 'Course Catalog Management',
+  title: 'Program Catalog Management',
   description: 'Manage published and draft entrance-program catalog entries.',
 };
 

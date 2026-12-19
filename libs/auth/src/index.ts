@@ -1,6 +1,8 @@
 export {
   AuthorizationError,
+  getEffectiveAuthorization,
   getAuthenticatedUser,
+  requireAnyPermission,
   requirePermission,
   requireRole,
 } from './lib/authorization/guards.ts';

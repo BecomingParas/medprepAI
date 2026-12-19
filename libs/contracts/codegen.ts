@@ -7,6 +7,8 @@ import type { CodegenConfig } from '@graphql-codegen/cli';
  * 
  * Run: yarn codegen (or npm run codegen from libs/contracts)
  * Watch: yarn codegen:watch
+ * 
+ * IMPORTANT: Backend must be running on port 3333 for schema introspection
  */
 const config: CodegenConfig = {
   // Fail on warnings to ensure clean generation
@@ -15,8 +17,8 @@ const config: CodegenConfig = {
   // Don't overwrite manual changes (set to false for generated files)
   overwrite: true,
 
-  // Schema source (from TypeDefs strings)
-  schema: './src/lib/**/*.graphql.ts',
+  // Schema source - Use running backend for introspection
+  schema: 'http://localhost:3333/graphql',
 
   // Where to find GraphQL operations (queries, mutations)
   documents: [
@@ -75,35 +77,6 @@ const config: CodegenConfig = {
         operationResultSuffix: 'Result',
         // Add document node for each operation
         documentMode: 'string',
-      },
-    },
-
-    // React Query hooks for frontend
-    './src/generated/react-query-hooks.ts': {
-      plugins: [
-        'typescript',
-        'typescript-operations',
-        'typescript-react-query',
-      ],
-      config: {
-        scalars: {
-          ID: 'string',
-          DateTime: 'string',
-        },
-        // React Query specific settings
-        fetcher: {
-          // Custom fetcher function from frontend
-          func: '../../apps/frontend/src/lib/graphql/fetcher#graphqlFetcher',
-          isReactHook: false,
-        },
-        // Expose fetcher for manual usage
-        exposeQueryKeys: true,
-        exposeFetcher: true,
-        exposeMutationKeys: true,
-        // Generate TypeScript types
-        addInfiniteQuery: false,
-        // Hook naming
-        reactQueryVersion: 5,
       },
     },
   },

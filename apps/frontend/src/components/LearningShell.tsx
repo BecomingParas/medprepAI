@@ -95,11 +95,33 @@ export function LearningShell({ children }: { children: ReactNode }) {
   const [searchText, setSearchText] = useState('');
   const queryClient = useQueryClient();
   const router = useRouter();
-  const role: LearningRole = data.isAdmin ? 'admin' : 'student';
+  const adminPermissionKeys = [
+    'content:manage',
+    'users:manage',
+    'analytics:view',
+    'reports:manage',
+    'finance:view',
+    'payments:manage',
+    'refunds:manage',
+    'settings:manage',
+    'roles:manage',
+    'audit-logs:view',
+  ];
+  const role: LearningRole = data.permissions.some((permission) =>
+    adminPermissionKeys.includes(permission),
+  )
+    ? 'admin'
+    : 'student';
   const visibleLinks = useMemo(
     () =>
-      getVisibleLearningNavigationGroups(role).flatMap((group) => group.items),
-    [role],
+      getVisibleLearningNavigationGroups(
+        role,
+        data.canManageUsers,
+        data.permissions,
+      ).flatMap(
+        (group) => group.items,
+      ),
+    [data.canManageUsers, data.permissions, role],
   );
   const searchResults = useMemo(() => {
     const query = searchText.trim().toLowerCase();
@@ -107,14 +129,23 @@ export function LearningShell({ children }: { children: ReactNode }) {
       ? visibleLinks.filter((link) => link.label.toLowerCase().includes(query))
       : visibleLinks.slice(0, 5);
   }, [searchText, visibleLinks]);
-  const roleLabel = data.isAdmin ? 'Administrator' : 'Student';
+  const roleLabel = role === 'admin' ? 'Administrator' : 'Student';
   const displayName = user?.name.trim() || 'My workspace';
+  const homeHref =
+    role === 'admin' ? visibleLinks[0]?.href ?? '/admin/analytics' : '/dashboard';
+  const workspaceLabel =
+    role === 'admin' ? 'Admin workspace' : 'Learning workspace';
   const initials = displayName
     .split(/\s+/)
     .slice(0, 2)
     .map((part) => part[0]?.toUpperCase() ?? '')
     .join('');
-  const activeHref = getActiveLearningNavigationHref(pathname, role);
+  const activeHref = getActiveLearningNavigationHref(
+    pathname,
+    role,
+    data.canManageUsers,
+    data.permissions,
+  );
   const pageTitle =
     (pathname === '/dashboard/activity'
       ? 'Practice activity'
@@ -130,7 +161,13 @@ export function LearningShell({ children }: { children: ReactNode }) {
   }, [pathname]);
 
   useEffect(() => {
-    if (!user?.id) return;
+    if (role === 'admin' && pathname === '/dashboard') {
+      router.replace(homeHref);
+    }
+  }, [homeHref, pathname, role, router]);
+
+  useEffect(() => {
+    if (!user?.id || role === 'admin') return;
 
     let disposed = false;
     let sessionId: string | null = null;
@@ -181,7 +218,7 @@ export function LearningShell({ children }: { children: ReactNode }) {
       if (interval !== undefined) window.clearInterval(interval);
       if (sessionId) void endStudySession(sessionId).catch(reportError);
     };
-  }, [user?.id]);
+  }, [role, user?.id]);
 
   function toggleSidebar() {
     setCollapsed((value) => {
@@ -212,11 +249,11 @@ export function LearningShell({ children }: { children: ReactNode }) {
     return (
       <>
         <Link
-          href="/dashboard"
+          href={homeHref}
           className={`flex items-center border-b pb-5 pt-4 font-display text-lg font-extrabold ${
             isCompact ? 'justify-center px-0' : 'gap-3 px-2'
           }`}
-          aria-label="MedPrep AI dashboard"
+          aria-label="MedPrep AI workspace"
           onClick={() => setOpen(false)}
         >
           <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground">
@@ -226,7 +263,7 @@ export function LearningShell({ children }: { children: ReactNode }) {
             <span>
               MedPrep <span className="text-accent">AI</span>
               <small className="mt-1 block text-[10px] font-medium text-muted-foreground">
-                NEPAL · MECEE-BL
+                {role === 'admin' ? 'ADMIN WORKSPACE' : 'NEPAL · MECEE-BL'}
               </small>
             </span>
           )}
@@ -234,6 +271,8 @@ export function LearningShell({ children }: { children: ReactNode }) {
         <SidebarNavigation
           compact={isCompact}
           role={role}
+          canManageUsers={data.canManageUsers}
+          permissions={data.permissions}
           onNavigate={() => setOpen(false)}
         />
         <div className="mt-auto pt-6">
@@ -320,10 +359,10 @@ export function LearningShell({ children }: { children: ReactNode }) {
           </Sheet>
           <div className="flex min-w-0 items-center gap-2 text-xs">
             <Link
-              href="/dashboard"
+              href={homeHref}
               className="hidden text-muted-foreground hover:text-foreground sm:inline"
             >
-              Workspace
+              {workspaceLabel}
             </Link>
             <ChevronRight
               aria-hidden="true"
@@ -420,12 +459,21 @@ export function LearningShell({ children }: { children: ReactNode }) {
                   Profile and settings
                 </Link>
               </DropdownMenuItem>
-              <DropdownMenuItem asChild>
-                <Link href="/progress">
-                  <ChartNoAxesCombined aria-hidden="true" />
-                  Performance analytics
-                </Link>
-              </DropdownMenuItem>
+              {role === 'admin' ? (
+                <DropdownMenuItem asChild>
+                  <Link href="/admin">
+                    <Home aria-hidden="true" />
+                    Admin overview
+                  </Link>
+                </DropdownMenuItem>
+              ) : (
+                <DropdownMenuItem asChild>
+                  <Link href="/progress">
+                    <ChartNoAxesCombined aria-hidden="true" />
+                    Performance analytics
+                  </Link>
+                </DropdownMenuItem>
+              )}
               <DropdownMenuSeparator />
               <DropdownMenuItem onSelect={() => void signOut()}>
                 <LogOut aria-hidden="true" />

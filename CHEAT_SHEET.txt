@@ -1,0 +1,124 @@
+═══════════════════════════════════════════════════════════
+   MEDPREP AI - CHEAT SHEET
+═══════════════════════════════════════════════════════════
+
+🚀 START YOUR PROJECT
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Terminal 1 (Backend):
+  yarn dev:backend
+
+Terminal 2 (Frontend):
+  yarn dev:frontend
+
+Open Browser:
+  http://localhost:3000
+
+═══════════════════════════════════════════════════════════
+
+📝 WHAT EACH COMMAND DOES
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+yarn dev:backend
+  → Builds backend
+  → Starts GraphQL server on port 3333
+  → Connects to PostgreSQL database
+
+yarn dev:frontend
+  → Starts Next.js on port 3000
+  → Hot reload enabled
+  → Loads your React app
+
+═══════════════════════════════════════════════════════════
+
+🤔 DO I NEED CODEGEN?
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Short answer: Only when you change backend GraphQL schema
+
+What it does:
+  - Auto-generates TypeScript types from GraphQL
+  - Keeps frontend and backend in sync
+  - Prevents type errors
+
+When to run:
+  ✓ Added new GraphQL query/mutation
+  ✓ Changed GraphQL schema
+  ✓ Added/removed fields from types
+  
+When NOT to run:
+  ✗ Just coding frontend UI
+  ✗ Just changing CSS
+  ✗ Backend schema unchanged
+
+Command:
+  yarn codegen
+
+═══════════════════════════════════════════════════════════
+
+🔧 OTHER USEFUL COMMANDS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Database:
+  yarn db:studio         → Open database GUI
+  yarn db:seed           → Seed sample data
+  yarn db:push           → Push schema changes
+
+Stop Services:
+  Press Ctrl+C in each terminal
+
+Restart:
+  Press Ctrl+C, then run yarn dev:backend / yarn dev:frontend again
+
+Kill Ports (if stuck):
+  npx kill-port 3000     → Kill frontend
+  npx kill-port 3333     → Kill backend
+
+═══════════════════════════════════════════════════════════
+
+🌐 URLs
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Frontend:        http://localhost:3000
+Backend GraphQL: http://localhost:3333/graphql
+Prisma Studio:   Run yarn db:studio → http://localhost:5555
+
+═══════════════════════════════════════════════════════════
+
+💡 TYPICAL DAY
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Morning:
+  1. yarn dev:backend     (Terminal 1)
+  2. yarn dev:frontend    (Terminal 2)
+  3. Open http://localhost:3000
+  4. Start coding!
+
+During Day:
+  - Just code and save
+  - Hot reload works automatically
+  - No need to restart
+
+If You Change Backend Schema:
+  1. Save your changes
+  2. Run: yarn codegen
+  3. Frontend now knows about new types
+
+End of Day:
+  - Press Ctrl+C in both terminals
+  - Done!
+
+═══════════════════════════════════════════════════════════
+
+🎯 QUICK REFERENCE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Start:     yarn dev:backend + yarn dev:frontend
+Stop:      Ctrl+C
+Types:     yarn codegen (only when schema changes)
+Database:  yarn db:studio
+Reset DB:  yarn db:seed
+
+That's it! 🚀
+
+═══════════════════════════════════════════════════════════

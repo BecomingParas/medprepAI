@@ -6,11 +6,15 @@ type CourseInput = {
   slug: string;
   description?: string;
   thumbnail?: string;
+  instructorId?: string;
   level?: string;
   price?: number;
   currency?: string;
   isFeatured?: boolean;
 };
+
+const courseLevels = ['BEGINNER', 'INTERMEDIATE', 'ADVANCED'] as const;
+type CourseLevel = (typeof courseLevels)[number];
 
 type ModuleInput = {
   title: string;
@@ -18,6 +22,9 @@ type ModuleInput = {
   position?: number;
   isPublished?: boolean;
 };
+
+const lessonTypes = ['VIDEO', 'ARTICLE', 'PDF', 'QUIZ', 'LIVE'] as const;
+type LessonType = (typeof lessonTypes)[number];
 
 type LessonInput = {
   title: string;
@@ -31,6 +38,34 @@ type LessonInput = {
   isPublished?: boolean;
 };
 
+function isCourseLevel(value: string): value is CourseLevel {
+  return courseLevels.some((candidate) => candidate === value);
+}
+
+function isLessonType(value: string): value is LessonType {
+  return lessonTypes.some((candidate) => candidate === value);
+}
+
+function parseCourseLevel(value: string | undefined): CourseLevel {
+  const level = value ?? 'BEGINNER';
+  if (!isCourseLevel(level)) {
+    throw new GraphQLError('Choose a valid course level.', {
+      extensions: { code: 'BAD_USER_INPUT' },
+    });
+  }
+  return level;
+}
+
+function parseLessonType(value: string | undefined): LessonType {
+  const type = value ?? 'ARTICLE';
+  if (!isLessonType(type)) {
+    throw new GraphQLError('Choose a valid lesson type.', {
+      extensions: { code: 'BAD_USER_INPUT' },
+    });
+  }
+  return type;
+}
+
 function generateSlug(title: string): string {
   return title
     .toLowerCase()
@@ -38,6 +73,31 @@ function generateSlug(title: string): string {
     .replace(/[^\w\s-]/g, '')
     .replace(/[\s_-]+/g, '-')
     .replace(/^-+|-+$/g, '');
+}
+
+function isUuid(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+    value,
+  );
+}
+
+async function validateInstructorId(
+  instructorId: string,
+  context: LearningContext,
+): Promise<string> {
+  const instructor = await context.prisma.user.findFirst({
+    where: {
+      id: instructorId,
+      role: { in: ['teacher', 'admin', 'superadmin'] },
+    },
+    select: { id: true },
+  });
+  if (!instructor) {
+    throw new GraphQLError('Choose an active teacher or administrator.', {
+      extensions: { code: 'BAD_USER_INPUT' },
+    });
+  }
+  return instructor.id;
 }
 
 export const courseResolvers = {
@@ -148,7 +208,6 @@ export const courseResolvers = {
       }
 
       // Find prev/next lessons
-      const currentPos = lesson.position;
       const siblings = lesson.module.lessons;
       const currentIndex = siblings.findIndex((l) => l.id === lesson.id);
 
@@ -192,6 +251,65 @@ export const courseResolvers = {
       });
     },
 
+    adminInstructors: (
+      _parent: unknown,
+      _args: Record<string, never>,
+      context: LearningContext,
+    ) => {
+      requireAdmin(context.user);
+      return context.prisma.user.findMany({
+        where: { role: { in: ['teacher', 'admin', 'superadmin'] } },
+        select: { id: true, name: true, image: true },
+        orderBy: [{ name: 'asc' }, { id: 'asc' }],
+      });
+    },
+
+    adminCourseQuestions: (
+      _parent: unknown,
+      { search }: { search?: string | null },
+      context: LearningContext,
+    ) => {
+      requireAdmin(context.user);
+      const term = search?.trim();
+      if (term && term.length > 100) {
+        throw new GraphQLError('Question search must be 100 characters or fewer.', {
+          extensions: { code: 'BAD_USER_INPUT' },
+        });
+      }
+      return context.prisma.question.findMany({
+        where: {
+          isArchived: false,
+          ...(term
+            ? {
+                OR: [
+                  { stem: { contains: term, mode: 'insensitive' as const } },
+                  {
+                    chapterRecord: {
+                      is: {
+                        name: { contains: term, mode: 'insensitive' as const },
+                      },
+                    },
+                  },
+                  {
+                    chapterRecord: {
+                      is: {
+                        subject: {
+                          contains: term,
+                          mode: 'insensitive' as const,
+                        },
+                      },
+                    },
+                  },
+                ],
+              }
+            : {}),
+        },
+        include: { chapterRecord: true },
+        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+        take: 100,
+      });
+    },
+
     adminCourseDetail: async (
       _parent: unknown,
       { id }: { id: string },
@@ -207,6 +325,16 @@ export const courseResolvers = {
             include: {
               lessons: {
                 orderBy: { position: 'asc' },
+                include: {
+                  lessonQuestions: {
+                    orderBy: { position: 'asc' },
+                    include: {
+                      question: {
+                        include: { chapterRecord: true },
+                      },
+                    },
+                  },
+                },
               },
             },
           },
@@ -361,17 +489,20 @@ export const courseResolvers = {
       context: LearningContext,
     ) => {
       const user = requireAdmin(context.user);
+      const instructorId = input.instructorId?.trim()
+        ? await validateInstructorId(input.instructorId.trim(), context)
+        : user.id;
       return context.prisma.course.create({
         data: {
           title: input.title,
           slug: input.slug || generateSlug(input.title),
           description: input.description,
           thumbnail: input.thumbnail,
-          level: input.level || 'BEGINNER',
+          level: parseCourseLevel(input.level),
           price: input.price || 0,
           currency: input.currency || 'NPR',
           isFeatured: input.isFeatured || false,
-          instructorId: user.id,
+          instructorId,
         },
       });
     },
@@ -382,6 +513,9 @@ export const courseResolvers = {
       context: LearningContext,
     ) => {
       requireAdmin(context.user);
+      const instructorId = input.instructorId?.trim()
+        ? await validateInstructorId(input.instructorId.trim(), context)
+        : undefined;
       return context.prisma.course.update({
         where: { id },
         data: {
@@ -389,10 +523,14 @@ export const courseResolvers = {
           slug: input.slug,
           description: input.description,
           thumbnail: input.thumbnail,
-          level: input.level,
+          level:
+            input.level === undefined
+              ? undefined
+              : parseCourseLevel(input.level),
           price: input.price,
           currency: input.currency,
           isFeatured: input.isFeatured,
+          ...(instructorId ? { instructorId } : {}),
         },
       });
     },
@@ -418,6 +556,90 @@ export const courseResolvers = {
         data: {
           status: 'PUBLISHED',
           publishedAt: new Date(),
+        },
+      });
+    },
+
+    setLessonQuestions: async (
+      _parent: unknown,
+      { lessonId, questionIds }: { lessonId: string; questionIds: string[] },
+      context: LearningContext,
+    ) => {
+      requireAdmin(context.user);
+      if (
+        !isUuid(lessonId) ||
+        questionIds.length > 200 ||
+        questionIds.some((questionId) => !isUuid(questionId)) ||
+        new Set(questionIds).size !== questionIds.length
+      ) {
+        throw new GraphQLError(
+          'Use valid identifiers and choose no more than 200 unique questions for a lesson.',
+          { extensions: { code: 'BAD_USER_INPUT' } },
+        );
+      }
+
+      await context.prisma.$transaction(async (transaction) => {
+        const lesson = await transaction.lesson.findUnique({
+          where: { id: lessonId },
+          select: { id: true },
+        });
+        if (!lesson) {
+          throw new GraphQLError('Lesson not found.', {
+            extensions: { code: 'NOT_FOUND' },
+          });
+        }
+
+        const existing = await transaction.lessonQuestion.findMany({
+          where: { lessonId },
+          select: { questionId: true },
+        });
+        const existingQuestionIds = new Set(
+          existing.map(({ questionId }) => questionId),
+        );
+        const addedQuestionIds = questionIds.filter(
+          (questionId) => !existingQuestionIds.has(questionId),
+        );
+        if (addedQuestionIds.length) {
+          const activeQuestions = await transaction.question.findMany({
+            where: {
+              id: { in: addedQuestionIds },
+              isArchived: false,
+            },
+            select: { id: true },
+          });
+          if (activeQuestions.length !== addedQuestionIds.length) {
+            throw new GraphQLError(
+              'One or more selected questions are unavailable.',
+              { extensions: { code: 'BAD_USER_INPUT' } },
+            );
+          }
+        }
+
+        await transaction.lessonQuestion.deleteMany({ where: { lessonId } });
+        if (questionIds.length) {
+          await transaction.lessonQuestion.createMany({
+            data: questionIds.map((questionId, position) => ({
+              lessonId,
+              questionId,
+              position,
+            })),
+          });
+        }
+      });
+      return true;
+    },
+
+    unpublishCourse: async (
+      _parent: unknown,
+      { id }: { id: string },
+      context: LearningContext,
+    ) => {
+      requireAdmin(context.user);
+      return context.prisma.course.update({
+        where: { id },
+        data: {
+          status: 'DRAFT',
+          publishedAt: null,
         },
       });
     },
@@ -512,7 +734,7 @@ export const courseResolvers = {
           title: input.title,
           slug: input.slug || generateSlug(input.title),
           description: input.description,
-          type: input.type || 'ARTICLE',
+          type: parseLessonType(input.type),
           content: input.content,
           videoUrl: input.videoUrl,
           duration: input.duration ?? 0,
@@ -535,7 +757,8 @@ export const courseResolvers = {
           title: input.title,
           slug: input.slug,
           description: input.description,
-          type: input.type,
+          type:
+            input.type === undefined ? undefined : parseLessonType(input.type),
           content: input.content,
           videoUrl: input.videoUrl,
           duration: input.duration,

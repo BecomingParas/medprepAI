@@ -4,10 +4,20 @@
     "outDir": "out-tsc/@sass-project/backend-e2e",
     "esModuleInterop": true,
     "noUnusedLocals": false,
-    "noImplicitAny": false
+    "noImplicitAny": false,
+    "types": ["node", "jest"]
   },
-  "include": ["jest.config.ts", "src/**/*.ts"],
+  "include": ["src/**/*.ts"],
   "references": [
+    {
+      "path": "../../libs/auth"
+    },
+    {
+      "path": "../../libs/database"
+    },
+    {
+      "path": "../backend"
+    },
     {
       "path": "../../libs/shared"
     }

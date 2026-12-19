@@ -1,16 +1,25 @@
 import { GraphQLError } from 'graphql';
-import { prisma, type Prisma, type PrismaClient } from '@sass-project/database';
-import { hasPermission, PERMISSIONS } from '@sass-project/shared';
+import { type Prisma, type PrismaClient } from '@sass-project/database';
+import { PERMISSIONS } from '@sass-project/shared';
 
 export type LearningUser = {
   id: string;
   role?: string | null;
+  roleKeys?: readonly string[];
+  permissions?: readonly string[];
 };
 
 export type LearningContext = {
   prisma: PrismaClient;
   user: LearningUser | null;
 };
+
+export function userHasPermission(
+  user: LearningUser | null | undefined,
+  permission: string,
+): boolean {
+  return user?.permissions?.includes(permission) ?? false;
+}
 
 type QuestionInput = {
   id?: string | null;
@@ -61,6 +70,8 @@ type EntranceSyllabusGroupInput = {
   groupNumber: number;
   title: string;
   programs: string;
+  description: string;
+  image: string;
   subjects: EntranceSyllabusSubjectInput[];
   position: number;
   isPublished: boolean;
@@ -112,7 +123,7 @@ export function requireUser(user: LearningUser | null): LearningUser {
 
 export function requireAdmin(user: LearningUser | null): LearningUser {
   const authenticatedUser = requireUser(user);
-  if (!hasPermission(authenticatedUser.role, PERMISSIONS.manageContent)) {
+  if (!userHasPermission(authenticatedUser, PERMISSIONS.manageContent)) {
     throw new GraphQLError('Admin access required.', {
       extensions: { code: 'FORBIDDEN' },
     });
@@ -173,7 +184,7 @@ function validateQuestion(input: QuestionInput): void {
 function questionData(
   input: QuestionInput,
   chapterId: string,
-): Prisma.QuestionUncheckedUpdateInput {
+): Prisma.QuestionUncheckedCreateInput {
   return {
     chapterId,
     difficulty: input.difficulty,
@@ -222,9 +233,12 @@ function validateCatalogProgram(
     input.slug.trim().length > 180 ||
     !/^[a-z0-9]+(?:-[a-z0-9]+)*$/i.test(input.slug.trim())
   ) {
-    throw new GraphQLError('Program slug must contain letters, numbers and hyphens only.', {
-      extensions: { code: 'BAD_USER_INPUT' },
-    });
+    throw new GraphQLError(
+      'Program slug must contain letters, numbers and hyphens only.',
+      {
+        extensions: { code: 'BAD_USER_INPUT' },
+      },
+    );
   }
   if (!isHttpUrl(input.image.trim())) {
     throw new GraphQLError('Program image must use an http or https URL.', {
@@ -247,17 +261,22 @@ function validateEntranceSyllabusGroup(
     input.groupNumber < 1 ||
     input.groupNumber > 20 ||
     !input.title.trim() ||
-    !input.programs.trim()
+    !input.programs.trim() ||
+    !input.description.trim() ||
+    !input.image.trim()
   ) {
     throw new GraphQLError(
-      'Provide a group number from 1 to 20, a title and program mapping.',
+      'Provide a group number, title, program mapping, card description and image.',
       { extensions: { code: 'BAD_USER_INPUT' } },
     );
   }
   if (!Number.isInteger(input.position) || input.position < 0) {
-    throw new GraphQLError('Syllabus position must be a non-negative integer.', {
-      extensions: { code: 'BAD_USER_INPUT' },
-    });
+    throw new GraphQLError(
+      'Syllabus position must be a non-negative integer.',
+      {
+        extensions: { code: 'BAD_USER_INPUT' },
+      },
+    );
   }
   if (input.subjects.length === 0) {
     throw new GraphQLError('Add at least one subject to the syllabus group.', {
@@ -319,43 +338,255 @@ function normalizeSyllabusSubjects(
 
 export const learningResolvers = {
   Query: {
+    adminOverview: async (
+      _parent: unknown,
+      { range }: { range: string },
+      { prisma, user }: LearningContext,
+    ) => {
+      requireAdmin(user);
+      const rangeDaysByKey: Record<string, number> = {
+        '7d': 7,
+        '30d': 30,
+        '90d': 90,
+      };
+      const rangeDays = rangeDaysByKey[range];
+      if (!rangeDays) {
+        throw new GraphQLError('Range must be 7d, 30d, or 90d.', {
+          extensions: { code: 'BAD_USER_INPUT' },
+        });
+      }
+
+      const activeSince = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+      const registrationStart = new Date();
+      registrationStart.setUTCHours(0, 0, 0, 0);
+      registrationStart.setUTCDate(
+        registrationStart.getUTCDate() - (rangeDays - 1),
+      );
+      const [
+        totalStudents,
+        activeStudents,
+        totalTeachers,
+        totalCourses,
+        publishedCourses,
+        totalQuestions,
+        totalExams,
+        publishedExams,
+        totalEnrollments,
+        revenue,
+        registrationRows,
+      ] = await Promise.all([
+        prisma.user.count({ where: { role: 'student' } }),
+        prisma.user.count({
+          where: {
+            role: 'student',
+            studySessions: { some: { lastActivityAt: { gte: activeSince } } },
+          },
+        }),
+        prisma.user.count({ where: { role: 'teacher' } }),
+        prisma.course.count(),
+        prisma.course.count({ where: { status: 'PUBLISHED' } }),
+        prisma.question.count({ where: { isArchived: false } }),
+        prisma.mockExam.count(),
+        prisma.mockExam.count({ where: { isPublished: true } }),
+        prisma.enrollment.count(),
+        prisma.payment.aggregate({
+          where: { status: 'COMPLETED' },
+          _sum: { amount: true },
+        }),
+        prisma.$queryRaw<{ date: string; registrations: number }[]>`
+          SELECT
+            to_char(
+              date_trunc('day', "createdAt" AT TIME ZONE 'UTC'),
+              'YYYY-MM-DD'
+            ) AS date,
+            COUNT(*)::int AS registrations
+          FROM "User"
+          WHERE "role" = 'student'
+            AND "createdAt" >= ${registrationStart}
+          GROUP BY 1
+          ORDER BY 1
+        `,
+      ]);
+
+      const registrationsByDate = new Map(
+        registrationRows.map(({ date, registrations }) => [
+          date,
+          registrations,
+        ]),
+      );
+      const studentRegistrations = Array.from(
+        { length: rangeDays },
+        (_, index) => {
+          const date = new Date(registrationStart);
+          date.setUTCDate(date.getUTCDate() + index);
+          const key = date.toISOString().slice(0, 10);
+          return {
+            date: key,
+            registrations: registrationsByDate.get(key) ?? 0,
+          };
+        },
+      );
+
+      return {
+        totalStudents,
+        activeStudents,
+        totalTeachers,
+        totalCourses,
+        publishedCourses,
+        totalQuestions,
+        totalExams,
+        publishedExams,
+        totalEnrollments,
+        totalRevenue: Number(revenue._sum.amount ?? 0),
+        studentRegistrations,
+      };
+    },
+    adminUsers: async (
+      _parent: unknown,
+      {
+        role,
+        search,
+        limit,
+        offset,
+      }: { role: string; search?: string | null; limit: number; offset: number },
+      { prisma, user }: LearningContext,
+    ) => {
+      const authenticatedUser = requireUser(user);
+      if (!userHasPermission(authenticatedUser, PERMISSIONS.manageUsers)) {
+        throw new GraphQLError('User management access required.', {
+          extensions: { code: 'FORBIDDEN' },
+        });
+      }
+      if (role !== 'student' && role !== 'teacher') {
+        throw new GraphQLError('Role must be student or teacher.', {
+          extensions: { code: 'BAD_USER_INPUT' },
+        });
+      }
+      if (
+        !Number.isInteger(limit) ||
+        limit < 1 ||
+        limit > 100 ||
+        !Number.isInteger(offset) ||
+        offset < 0
+      ) {
+        throw new GraphQLError('Pagination values are invalid.', {
+          extensions: { code: 'BAD_USER_INPUT' },
+        });
+      }
+
+      const query = search?.trim();
+      const userRole: 'student' | 'teacher' =
+        role === 'student' ? 'student' : 'teacher';
+      const where: Prisma.UserWhereInput = {
+        role: userRole,
+        ...(query
+          ? {
+              OR: [
+                { name: { contains: query, mode: 'insensitive' as const } },
+                { email: { contains: query, mode: 'insensitive' as const } },
+              ],
+            }
+          : {}),
+      };
+      const [users, total] = await Promise.all([
+        prisma.user.findMany({
+          where,
+          orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+          skip: offset,
+          take: limit,
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            role: true,
+            createdAt: true,
+          },
+        }),
+        prisma.user.count({ where }),
+      ]);
+      const userIds = users.map(({ id }) => id);
+      const [courseCounts, enrollmentCounts, attemptCounts] = userIds.length
+        ? await Promise.all([
+            prisma.course.groupBy({
+              by: ['instructorId'],
+              where: { instructorId: { in: userIds } },
+              _count: { _all: true },
+            }),
+            prisma.enrollment.groupBy({
+              by: ['userId'],
+              where: { userId: { in: userIds } },
+              _count: { _all: true },
+            }),
+            prisma.attempt.groupBy({
+              by: ['userId'],
+              where: { userId: { in: userIds } },
+              _count: { _all: true },
+            }),
+          ])
+        : [[], [], []];
+      const courseCountByUser = new Map(
+        courseCounts.map(({ instructorId, _count }) => [
+          instructorId,
+          _count._all,
+        ]),
+      );
+      const enrollmentCountByUser = new Map(
+        enrollmentCounts.map(({ userId, _count }) => [userId, _count._all]),
+      );
+      const attemptCountByUser = new Map(
+        attemptCounts.map(({ userId, _count }) => [userId, _count._all]),
+      );
+
+      return {
+        users: users.map((record) => ({
+          ...record,
+          courseCount: courseCountByUser.get(record.id) ?? 0,
+          enrollmentCount: enrollmentCountByUser.get(record.id) ?? 0,
+          attemptCount: attemptCountByUser.get(record.id) ?? 0,
+        })),
+        total,
+      };
+    },
     learningData: async (
       _parent: unknown,
       _args: Record<string, never>,
       { prisma, user }: LearningContext,
     ) => {
-      const isAdmin = hasPermission(user?.role, PERMISSIONS.manageContent);
-      const [questions, attempts, bookmarks, chapters, preference] = await Promise.all([
-        prisma.question.findMany({
-          where: isAdmin ? {} : { isArchived: false },
-          include: { chapterRecord: true },
-          orderBy: { createdAt: 'asc' },
-          take: 1000,
-        }),
-        user
-          ? prisma.attempt.findMany({
-              where: { userId: user.id },
-              orderBy: { createdAt: 'desc' },
-              take: 101,
-              include: { question: { include: { chapterRecord: true } } },
-            })
-          : Promise.resolve([]),
-        user
-          ? prisma.bookmark.findMany({
-              where: { userId: user.id },
-              select: { questionId: true },
-            })
-          : Promise.resolve([]),
-        prisma.chapter.findMany({
-          orderBy: [{ subject: 'asc' }, { name: 'asc' }],
-        }),
-        user
-          ? prisma.learningPreference.findUnique({
-              where: { userId: user.id },
-              select: { dailyQuestionGoal: true },
-            })
-          : Promise.resolve(null),
-      ]);
+      const permissions = user?.permissions ?? [];
+      const isAdmin = userHasPermission(user, PERMISSIONS.manageContent);
+      const canManageUsers = userHasPermission(user, PERMISSIONS.manageUsers);
+      const [questions, attempts, bookmarks, chapters, preference] =
+        await Promise.all([
+          prisma.question.findMany({
+            where: isAdmin ? {} : { isArchived: false },
+            include: { chapterRecord: true },
+            orderBy: { createdAt: 'asc' },
+            take: 1000,
+          }),
+          user
+            ? prisma.attempt.findMany({
+                where: { userId: user.id },
+                orderBy: { createdAt: 'desc' },
+                take: 101,
+                include: { question: { include: { chapterRecord: true } } },
+              })
+            : Promise.resolve([]),
+          user
+            ? prisma.bookmark.findMany({
+                where: { userId: user.id },
+                select: { questionId: true },
+              })
+            : Promise.resolve([]),
+          prisma.chapter.findMany({
+            orderBy: [{ subject: 'asc' }, { name: 'asc' }],
+          }),
+          user
+            ? prisma.learningPreference.findUnique({
+                where: { userId: user.id },
+                select: { dailyQuestionGoal: true },
+              })
+            : Promise.resolve(null),
+        ]);
 
       return {
         questions,
@@ -366,6 +597,9 @@ export const learningResolvers = {
         })),
         chapters,
         isAdmin,
+        canManageUsers,
+        roleKeys: user?.roleKeys ?? [],
+        permissions,
         dailyQuestionGoal: preference?.dailyQuestionGoal ?? 20,
       };
     },
@@ -377,6 +611,14 @@ export const learningResolvers = {
       prisma.catalogProgram.findMany({
         where: { isPublished: true },
         orderBy: [{ position: 'asc' }, { name: 'asc' }],
+      }),
+    catalogProgram: async (
+      _parent: unknown,
+      { slug }: { slug: string },
+      { prisma }: LearningContext,
+    ) =>
+      prisma.catalogProgram.findFirst({
+        where: { slug, isPublished: true },
       }),
     adminCatalogPrograms: async (
       _parent: unknown,
@@ -558,6 +800,8 @@ export const learningResolvers = {
         groupNumber: input.groupNumber,
         title: input.title.trim(),
         programs: input.programs.trim(),
+        description: input.description.trim(),
+        image: input.image.trim(),
         subjects: normalizeSyllabusSubjects(input.subjects),
         position: input.position,
         isPublished: input.isPublished,
@@ -601,7 +845,7 @@ export const learningResolvers = {
       _args: unknown,
       context: LearningContext,
     ) =>
-      hasPermission(context.user?.role, PERMISSIONS.manageContent)
+      userHasPermission(context.user, PERMISSIONS.manageContent)
         ? question.correctIndex
         : null,
     explanation: (
@@ -609,7 +853,7 @@ export const learningResolvers = {
       _args: unknown,
       context: LearningContext,
     ) =>
-      hasPermission(context.user?.role, PERMISSIONS.manageContent)
+      userHasPermission(context.user, PERMISSIONS.manageContent)
         ? question.explanation
         : null,
     is_archived: (question: { isArchived: boolean }) => question.isArchived,

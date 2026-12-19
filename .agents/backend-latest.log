@@ -1,0 +1,133 @@
+nohup: ignoring input
+Creating project graph nodes with @nx/eslint/plugin
+
+
+
+[7m[1m[36m NX [39m[22m[27m  [36mRunning target [1mserve[22m for project @sass-project/backend and [1m1[22m task it depends on:[39m
+
+[2m[36m[39m[22m
+
+[2m> [22m[2mnx run[22m @sass-project/backend:build
+
+[2m> [22mwebpack-cli build
+
+webpack compiled [1m[32msuccessfully[39m[22m (6c8b6efcd1b15ca1)
+
+[2m> [22m[2mnx run[22m @sass-project/backend:serve:development
+
+[2m> [22m[2mnx run[22m @sass-project/backend:build:development
+[2m> [22mwebpack-cli build
+webpack compiled [1m[32msuccessfully[39m[22m (6c8b6efcd1b15ca1)
+[2m[32m[39m[22m
+[7m[1m[32m NX [39m[22m[27m  [32mSuccessfully ran target [1mbuild[22m for project @sass-project/backend[39m
+  Run duration:      3.4s
+  Cache:             0/1 hit (0%)
+  Critical path:     3.4s (1 task)
+  Recoverable time:  <1ms
+[1m[31mDebugger listening on ws://localhost:9229/b92f9f3c-e02d-4f79-ade7-954cdc32cd6b
+Debugger listening on ws://localhost:9229/b92f9f3c-e02d-4f79-ade7-954cdc32cd6b
+For help, see: https://nodejs.org/en/docs/inspector
+[39m[22m
+[EsewaService] Initialized in development mode with merchant: EPAYTEST
+GraphQL API ready at http://localhost:3333/graphql
+POST /graphql 200 42ms
+POST /graphql 200 149ms
+[7m[1m[36m NX [39m[22m[27m [1mFile change detected. Restarting...[22m
+[7m[1m[36m NX [39m[22m[27m [1mFile change detected. Restarting...[22m
+[7m[1m[36m NX [39m[22m[27m [1mFile change detected. Restarting...[22m
+Creating project graph nodes with 8 plugins
+  - @nx/js/typescript
+  - @nx/next/plugin
+  - @nx/cypress/plugin
+  - @nx/eslint/plugin
+  - @nx/webpack/plugin
+  - @nx/expo/plugin
+  - nx/core/package-json
+  - nx/core/project-json
+Creating project graph nodes with 7 plugins
+  - @nx/next/plugin
+  - @nx/cypress/plugin
+  - @nx/eslint/plugin
+  - @nx/webpack/plugin
+  - @nx/expo/plugin
+  - nx/core/package-json
+  - nx/core/project-json
+Creating project graph nodes with 6 plugins
+  - @nx/next/plugin
+  - @nx/cypress/plugin
+  - @nx/eslint/plugin
+  - @nx/webpack/plugin
+  - @nx/expo/plugin
+  - nx/core/package-json
+Creating project graph nodes with 2 plugins
+  - @nx/next/plugin
+  - @nx/expo/plugin
+Creating project graph nodes with 3 plugins
+  - @nx/next/plugin
+  - @nx/webpack/plugin
+  - @nx/expo/plugin
+Creating project graph nodes with 5 plugins
+  - @nx/next/plugin
+  - @nx/eslint/plugin
+  - @nx/webpack/plugin
+  - @nx/expo/plugin
+  - nx/core/package-json
+Creating project graph nodes with 4 plugins
+  - @nx/next/plugin
+  - @nx/eslint/plugin
+  - @nx/webpack/plugin
+  - @nx/expo/plugin
+Creating project graph nodes with @nx/expo/plugin
+Creating project graph nodes with 2 plugins
+  - @nx/webpack/plugin
+  - @nx/expo/plugin
+Creating project graph nodes with 2 plugins
+  - @nx/eslint/plugin
+  - @nx/webpack/plugin
+Creating project graph nodes with @nx/eslint/plugin
+[2m> [22m[2mnx run[22m @sass-project/backend:build:development  [2m[existing outputs match the cache, left as is][22m
+[2m> [22mwebpack-cli build
+webpack compiled [1m[32msuccessfully[39m[22m (6c8b6efcd1b15ca1)
+[2m> [22m[2mnx run[22m @sass-project/backend:build:development  [2m[existing outputs match the cache, left as is][22m
+[2m> [22mwebpack-cli build
+webpack compiled [1m[32msuccessfully[39m[22m (6c8b6efcd1b15ca1)
+[2m[32m[39m[22m
+[7m[1m[32m NX [39m[22m[27m  [32mSuccessfully ran target [1mbuild[22m for project @sass-project/backend[39m
+[2mNx read the output from the cache instead of running the command for 1 out of 1 tasks.[22m
+  Run duration:      435ms
+  Cache:             1/1 hit (100%)
+  Critical path:     18ms (1 task)
+  Recoverable time:  <1ms
+[2m[32m[39m[22m
+[7m[1m[32m NX [39m[22m[27m  [32mSuccessfully ran target [1mbuild[22m for project @sass-project/backend[39m
+[2mNx read the output from the cache instead of running the command for 1 out of 1 tasks.[22m
+  Run duration:      267ms
+  Cache:             1/1 hit (100%)
+  Critical path:     22ms (1 task)
+  Recoverable time:  <1ms
+[1m[31mStarting inspector on localhost:9229 failed: address already in use
+[39m[22m
+[EsewaService] Initialized in development mode with merchant: EPAYTEST
+GraphQL API ready at http://localhost:3333/graphql
+[1m[31mFailed to reconnect to daemon after multiple attempts[39m[22m
+node:fs:2414
+    return binding.writeFileUtf8(
+                   ^
+
+Error: ENOENT: no such file or directory, open 'C:\Users\paras\.nx\c2d2c8e972a5c054\cache\terminalOutputs\13765385082116300547'
+    at writeFileSync (node:fs:2414:20)
+    at ForkedProcessTaskRunner.writeTerminalOutput (C:\Users\paras\OneDrive\Desktop\project\medprepAI\node_modules\nx\dist\src\tasks-runner\forked-process-task-runner.js:266:32)
+    at C:\Users\paras\OneDrive\Desktop\project\medprepAI\node_modules\nx\dist\src\tasks-runner\forked-process-task-runner.js:203:22
+    at ChildProcess.<anonymous> (C:\Users\paras\OneDrive\Desktop\project\medprepAI\node_modules\nx\dist\src\tasks-runner\running-tasks\node-child-process.js:48:17)
+    at ChildProcess.emit (node:events:509:28)
+    at maybeClose (node:internal/child_process:1124:16)
+    at Socket.<anonymous> (node:internal/child_process:481:11)
+    at Socket.emit (node:events:509:28)
+    at Pipe.<anonymous> (node:net:350:12) {
+  errno: -4058,
+  code: 'ENOENT',
+  syscall: 'open',
+  path: 'C:\\Users\\paras\\.nx\\c2d2c8e972a5c054\\cache\\terminalOutputs\\13765385082116300547'
+}
+
+Node.js v24.15.0

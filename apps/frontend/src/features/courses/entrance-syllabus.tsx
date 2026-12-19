@@ -11,6 +11,7 @@ import {
   type SyllabusGroup,
   type SyllabusSubject,
 } from '@sass-project/shared/entrance-syllabus-data';
+import type { CourseEntranceSyllabus } from '@sass-project/shared/entrance-syllabus-data';
 
 const syllabusUrl =
   'https://shisiradhikari.com.np/storage/uploads/library/files/syllabus_bachelor_program_revised__2026.pdf';
@@ -103,7 +104,7 @@ function SubjectBreakdown({ subject }: { subject: SyllabusSubject }) {
                   </p>
                 </div>
               </div>
-              {topic.questions !== undefined && (
+              {topic.questions != null && (
                 <span className="ml-9 w-fit rounded-md bg-muted px-2 py-1 text-xs font-semibold text-muted-foreground sm:ml-0">
                   {topic.questions} Q
                 </span>
@@ -125,11 +126,18 @@ export function EntranceSyllabus({
 }) {
   const syllabus = syllabusGroups[group];
 
+  return <EntranceSyllabusContent syllabus={syllabus} headingId={headingId} />;
+}
+
+export function EntranceSyllabusContent({
+  syllabus,
+  headingId = 'entrance-syllabus-heading',
+}: {
+  syllabus: CourseEntranceSyllabus;
+  headingId?: string;
+}) {
   return (
-    <section
-      aria-labelledby={headingId}
-      className="border-y bg-muted/20"
-    >
+    <section aria-labelledby={headingId} className="border-y bg-muted/20">
       <div className="landing-container py-14 sm:py-20">
         <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
           <div className="max-w-3xl">
@@ -190,7 +198,9 @@ export function EntranceSyllabus({
 
         <div className="mt-10">
           <div className="mb-5">
-            <h3 className="text-xl font-bold">Question distribution by subject</h3>
+            <h3 className="text-xl font-bold">
+              Question distribution by subject
+            </h3>
             <p className="mt-1 text-sm text-muted-foreground">
               Expand a subject to view its topic-wise weightage and syllabus
               coverage.

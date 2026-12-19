@@ -1,106 +1,182 @@
-import { prisma } from '@sass-project/database';
+import { Prisma, prisma, type PrismaClient } from '@sass-project/database';
 import { EsewaService } from './providers/esewa/esewa.service';
+import type { EsewaVerificationResponse } from './providers/esewa/esewa.types';
 import { InitiatePaymentDto, PaymentMethod } from './dto/initiate-payment.dto';
 import { VerifyPaymentDto } from './dto/verify-payment.dto';
 
-export class PaymentsService {
-  private prisma = prisma;
-  private esewaService: EsewaService;
-
+export class PaymentNotConfirmedError extends Error {
   constructor() {
-    this.esewaService = new EsewaService();
+    super('eSewa has not confirmed this payment yet; it remains pending.');
+    this.name = 'PaymentNotConfirmedError';
+  }
+}
+
+export class PaymentSubscriptionConflictError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'PaymentSubscriptionConflictError';
+  }
+}
+
+type PaymentGateway = Pick<
+  EsewaService,
+  'initiatePayment' | 'verifyPayment' | 'verifyCallbackSignature'
+>;
+
+function amountsMatch(left: number, right: number): boolean {
+  return (
+    Number.isFinite(left) &&
+    Number.isFinite(right) &&
+    left.toFixed(2) === right.toFixed(2)
+  );
+}
+
+export class PaymentsService {
+  private readonly prisma: PrismaClient;
+  private readonly esewaService: PaymentGateway;
+
+  constructor(
+    prismaClient: PrismaClient = prisma,
+    esewaService: PaymentGateway = new EsewaService(),
+  ) {
+    this.prisma = prismaClient;
+    this.esewaService = esewaService;
   }
 
   private log(message: string) {
     console.log(`[PaymentsService] ${message}`);
   }
 
-  private error(message: string, error?: any) {
-    console.error(`[PaymentsService] ${message}`, error || '');
+  private error(message: string, error?: unknown) {
+    console.error(`[PaymentsService] ${message}`, error ?? '');
   }
 
   /**
    * Initiate payment
    */
   async initiatePayment(userId: string, dto: InitiatePaymentDto) {
-    // Verify subscription exists
-    const subscription = await this.prisma.subscription.findUnique({
-      where: { id: dto.subscriptionId },
+    if (dto.method !== PaymentMethod.ESEWA) {
+      throw new Error('Unsupported payment method');
+    }
+
+    const initiation = await this.prisma.$transaction(async (transaction) => {
+      const lockedSubscription = await transaction.$queryRaw<
+        Array<{ id: string }>
+      >(Prisma.sql`
+        SELECT "id"
+        FROM "Subscription"
+        WHERE "id" = ${dto.subscriptionId}::uuid
+        FOR UPDATE
+      `);
+      if (!lockedSubscription.length) {
+        throw new Error('Subscription not found');
+      }
+
+      const subscription = await transaction.subscription.findUniqueOrThrow({
+        where: { id: dto.subscriptionId },
+      });
+      if (subscription.userId !== userId) {
+        throw new Error('Unauthorized subscription access');
+      }
+      if (subscription.status === 'ACTIVE') {
+        throw new Error('Subscription is already active');
+      }
+
+      const serverAmount = Number(subscription.priceNPR.toString());
+      if (!Number.isFinite(serverAmount) || serverAmount <= 0) {
+        throw new Error('This subscription does not require a paid transaction');
+      }
+      if (!amountsMatch(dto.amount, serverAmount)) {
+        this.error(
+          `Amount mismatch for subscription ${dto.subscriptionId}: ` +
+            `client sent ${dto.amount}, server expects ${serverAmount}`,
+        );
+        throw new Error('Invalid payment amount');
+      }
+
+      const pendingPayment = await transaction.payment.findFirst({
+        where: {
+          subscriptionId: dto.subscriptionId,
+          userId,
+          method: 'ESEWA',
+          status: 'PENDING',
+        },
+        orderBy: { createdAt: 'desc' },
+      });
+      if (pendingPayment) {
+        const pendingAmount = Number(pendingPayment.amount.toString());
+        if (!amountsMatch(pendingAmount, serverAmount)) {
+          throw new Error(
+            'An existing payment is pending for a different subscription amount.',
+          );
+        }
+        return {
+          paymentId: pendingPayment.id,
+          amount: serverAmount,
+          resumed: true,
+        };
+      }
+
+      const createdPayment = await transaction.payment.create({
+        data: {
+          subscriptionId: dto.subscriptionId,
+          userId,
+          amount: serverAmount,
+          currency: 'NPR',
+          method: 'ESEWA',
+          status: 'PENDING',
+          updatedAt: new Date(),
+        },
+      });
+      await transaction.adminAuditLog.create({
+        data: {
+          actorId: userId,
+          action: 'PAYMENT_INITIATED',
+          resourceType: 'Payment',
+          resourceId: createdPayment.id,
+          metadata: {
+            subscriptionId: dto.subscriptionId,
+            amount: serverAmount,
+            method: 'ESEWA',
+          },
+        },
+      });
+      return {
+        paymentId: createdPayment.id,
+        amount: serverAmount,
+        resumed: false,
+      };
     });
 
-    if (!subscription) {
-      throw new Error('Subscription not found');
+    if (initiation.resumed) {
+      return {
+        ...this.initiateEsewaPayment(
+          initiation.paymentId,
+          initiation.amount,
+        ),
+        note: 'Resuming existing payment',
+      };
     }
-
-    if (subscription.userId !== userId) {
-      throw new Error('Unauthorized subscription access');
-    }
-
-    // **SECURITY**: Use server-side pricing from subscription, never trust client
-    const serverAmount = parseFloat(subscription.priceNPR.toString());
-
-    // Validate client amount matches (if provided)
-    if (dto.amount && Math.abs(dto.amount - serverAmount) > 0.01) {
-      this.error(
-        `Amount mismatch for subscription ${dto.subscriptionId}: ` +
-          `client sent ${dto.amount}, server expects ${serverAmount}`,
-      );
-      throw new Error('Invalid payment amount');
-    }
-
-    // Create payment record
-    const payment = await this.prisma.payment.create({
-      data: {
-        subscriptionId: dto.subscriptionId,
-        userId,
-        amount: serverAmount, // Use server-side amount
-        currency: 'NPR',
-        method: dto.method as any,
-        status: 'PENDING',
-        updatedAt: new Date(),
-      },
-    });
 
     this.log(
-      `Payment initiated: ${payment.id} for user ${userId}, amount: NPR ${serverAmount}`,
+      `Payment initiated: ${initiation.paymentId} for user ${userId}, amount: NPR ${initiation.amount}`,
     );
-
-    // Generate payment URL based on method
-    switch (dto.method) {
-      case PaymentMethod.ESEWA:
-        return this.initiateEsewaPayment(
-          payment.id,
-          serverAmount, // Use server-side amount
-          dto.taxAmount,
-          dto.serviceCharge,
-          dto.deliveryCharge,
-        );
-
-      case PaymentMethod.KHALTI:
-        // TODO: Implement Khalti
-        throw new Error('Khalti not yet implemented');
-
-      default:
-        throw new Error('Unsupported payment method');
-    }
+    return this.initiateEsewaPayment(
+      initiation.paymentId,
+      initiation.amount,
+    );
   }
 
   /**
    * Initiate eSewa payment
    */
-  private initiateEsewaPayment(
-    paymentId: string,
-    amount: number,
-    taxAmount?: number,
-    serviceCharge?: number,
-    deliveryCharge?: number,
-  ) {
+  private initiateEsewaPayment(paymentId: string, amount: number) {
     const { paymentUrl, formData } = this.esewaService.initiatePayment(
-      paymentId, // Use payment ID as transaction UUID
+      paymentId,
       amount,
-      taxAmount || 0,
-      serviceCharge || 0,
-      deliveryCharge || 0,
+      0,
+      0,
+      0,
     );
 
     return {
@@ -126,6 +202,12 @@ export class PaymentsService {
     if (!payment) {
       throw new Error('Payment not found');
     }
+    if (payment.currency !== 'NPR') {
+      throw new Error('Payment currency is not supported');
+    }
+    if (payment.subscription.userId !== payment.userId) {
+      throw new Error('Payment and subscription ownership do not match');
+    }
 
     // Already completed
     if (payment.status === 'COMPLETED') {
@@ -139,12 +221,16 @@ export class PaymentsService {
       };
     }
 
+    if (payment.status !== 'PENDING') {
+      throw new Error(`Payment cannot be verified from the ${payment.status} state`);
+    }
+
     // Verify with payment gateway
-    let verified = false;
+    let verification: EsewaVerificationResponse;
 
     switch (payment.method) {
       case 'ESEWA':
-        verified = await this.verifyEsewaPayment(payment, dto);
+        verification = await this.verifyEsewaPayment(payment, dto);
         break;
 
       case 'KHALTI':
@@ -155,27 +241,92 @@ export class PaymentsService {
         throw new Error('Unsupported payment method');
     }
 
-    if (verified) {
-      // Mark payment as completed
-      const updatedPayment = await this.prisma.payment.update({
-        where: { id: payment.id },
-        data: {
-          status: 'COMPLETED',
-          transactionId: dto.refId || dto.transactionCode,
-          paidAt: new Date(),
-          gatewayResponse: dto as any,
-        },
-        include: {
-          subscription: true,
-        },
-      });
+    if (verification.status === 'PENDING') {
+      throw new PaymentNotConfirmedError();
+    }
 
-      // Activate subscription
-      await this.prisma.subscription.update({
-        where: { id: payment.subscriptionId },
-        data: {
-          status: 'ACTIVE',
-        },
+    if (verification.status === 'COMPLETE') {
+      const transactionId = verification.ref_id?.trim();
+      if (!transactionId) {
+        throw new Error('Verified eSewa response is missing its transaction identifier');
+      }
+      const result = await this.prisma.$transaction(async (transaction) => {
+        const lockedSubscription = await transaction.$queryRaw<
+          Array<{ id: string }>
+        >(Prisma.sql`
+          SELECT "id"
+          FROM "Subscription"
+          WHERE "id" = ${payment.subscriptionId}::uuid
+          FOR UPDATE
+        `);
+        if (!lockedSubscription.length) {
+          throw new Error('Subscription not found');
+        }
+
+        const subscription = await transaction.subscription.findUniqueOrThrow({
+          where: { id: payment.subscriptionId },
+        });
+        if (subscription.userId !== payment.userId) {
+          throw new Error('Payment and subscription ownership do not match');
+        }
+        if (subscription.status === 'ACTIVE') {
+          throw new PaymentSubscriptionConflictError(
+            'The subscription is already active; this payment needs reconciliation.',
+          );
+        }
+
+        const completedPayment = await transaction.payment.findFirst({
+          where: {
+            subscriptionId: payment.subscriptionId,
+            status: 'COMPLETED',
+            id: { not: payment.id },
+          },
+          select: { id: true },
+        });
+        if (completedPayment) {
+          throw new PaymentSubscriptionConflictError(
+            'Another payment has already activated this subscription.',
+          );
+        }
+
+        const transition = await transaction.payment.updateMany({
+          where: { id: payment.id, status: 'PENDING' },
+          data: {
+            status: 'COMPLETED',
+            transactionId,
+            paidAt: new Date(),
+            gatewayResponse: { ...verification },
+            updatedAt: new Date(),
+          },
+        });
+        if (transition.count !== 1) {
+          const current = await transaction.payment.findUnique({
+            where: { id: payment.id },
+            include: { subscription: true },
+          });
+          if (current?.status === 'COMPLETED') {
+            return { payment: current, alreadyProcessed: true };
+          }
+          throw new Error('Payment status changed before verification completed');
+        }
+
+        await transaction.subscription.update({
+          where: { id: payment.subscriptionId },
+          data: { status: 'ACTIVE' },
+        });
+        await transaction.adminAuditLog.create({
+          data: {
+            action: 'PAYMENT_VERIFIED',
+            resourceType: 'Payment',
+            resourceId: payment.id,
+            metadata: { changedFields: ['status', 'paidAt'] },
+          },
+        });
+        const updated = await transaction.payment.findUniqueOrThrow({
+          where: { id: payment.id },
+          include: { subscription: true },
+        });
+        return { payment: updated, alreadyProcessed: false };
       });
 
       this.log(
@@ -184,19 +335,46 @@ export class PaymentsService {
 
       return {
         success: true,
-        payment: updatedPayment,
-        alreadyProcessed: false,
+        payment: result.payment,
+        alreadyProcessed: result.alreadyProcessed,
       };
     }
 
-    // Payment verification failed
-    await this.prisma.payment.update({
-      where: { id: payment.id },
-      data: {
-        status: 'FAILED',
-        gatewayResponse: dto as any,
-      },
+    const failureResult = await this.prisma.$transaction(async (transaction) => {
+      const transition = await transaction.payment.updateMany({
+        where: { id: payment.id, status: 'PENDING' },
+        data: {
+          status: 'FAILED',
+          gatewayResponse: { ...verification },
+          updatedAt: new Date(),
+        },
+      });
+      if (transition.count === 1) {
+        await transaction.adminAuditLog.create({
+          data: {
+            action: 'PAYMENT_VERIFICATION_FAILED',
+            resourceType: 'Payment',
+            resourceId: payment.id,
+            success: false,
+            metadata: { changedFields: ['status'] },
+          },
+        });
+        return { alreadyCompleted: false };
+      }
+      const current = await transaction.payment.findUnique({
+        where: { id: payment.id },
+        select: { status: true },
+      });
+      return { alreadyCompleted: current?.status === 'COMPLETED' };
     });
+
+    if (failureResult.alreadyCompleted) {
+      const completedPayment = await this.prisma.payment.findUniqueOrThrow({
+        where: { id: payment.id },
+        include: { subscription: true },
+      });
+      return { success: true, payment: completedPayment, alreadyProcessed: true };
+    }
 
     this.error(`Payment verification failed for ${payment.id}`);
 
@@ -207,17 +385,39 @@ export class PaymentsService {
    * Verify eSewa payment
    */
   private async verifyEsewaPayment(
-    payment: any,
+    payment: { id: string; amount: { toString(): string } },
     dto: VerifyPaymentDto,
-  ): Promise<boolean> {
+  ): Promise<EsewaVerificationResponse> {
+    const expectedAmount = Number(payment.amount.toString());
+    if (!Number.isFinite(expectedAmount)) {
+      throw new Error('Stored payment amount is invalid');
+    }
+    if (dto.totalAmount !== undefined) {
+      const callbackAmount = Number(dto.totalAmount);
+      if (
+        !Number.isFinite(callbackAmount) ||
+        callbackAmount.toFixed(2) !== expectedAmount.toFixed(2)
+      ) {
+        throw new Error('eSewa callback amount does not match the payment');
+      }
+    }
+
     // Step 1: Verify callback signature (if provided)
-    if (dto.signature && dto.transactionCode && dto.status) {
+    if (dto.signature) {
+      if (
+        !dto.transactionCode ||
+        !dto.status ||
+        !dto.productCode ||
+        dto.totalAmount === undefined
+      ) {
+        throw new Error('The eSewa callback signature fields are incomplete');
+      }
       const signatureValid = this.esewaService.verifyCallbackSignature(
         dto.transactionCode,
         dto.status,
-        payment.amount.toString(),
+        dto.totalAmount,
         payment.id,
-        dto.productCode || '',
+        dto.productCode,
         dto.signature,
       );
 
@@ -225,25 +425,15 @@ export class PaymentsService {
         this.error(
           `Invalid eSewa signature for payment ${payment.id}`,
         );
-        return false;
+        throw new Error('The eSewa callback signature is invalid');
       }
     }
 
     // Step 2: Verify with eSewa server
-    try {
-      const verification = await this.esewaService.verifyPayment(
-        payment.id,
-        parseFloat(payment.amount.toString()),
-      );
-
-      return verification.status === 'COMPLETE';
-    } catch (error: any) {
-      this.error(
-        `eSewa verification error for payment ${payment.id}:`,
-        error.message,
-      );
-      return false;
-    }
+    return this.esewaService.verifyPayment(
+      payment.id,
+      expectedAmount,
+    );
   }
 
   /**

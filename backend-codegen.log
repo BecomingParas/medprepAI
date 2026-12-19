@@ -1,0 +1,58 @@
+nohup: ignoring input
+Creating project graph nodes with @nx/eslint/plugin
+
+
+[7m[1m[36m NX [39m[22m[27m  [36mRunning target [1mserve[22m for project @sass-project/backend and [1m1[22m task it depends on:[39m
+
+[2m[36m[39m[22m
+
+[2m> [22m[2mnx run[22m @sass-project/backend:build
+
+[2m> [22mwebpack-cli build
+
+webpack compiled [1m[32msuccessfully[39m[22m (48a8f77cd7426ea3)
+
+[2m> [22m[2mnx run[22m @sass-project/backend:serve:development
+
+[1m[33mNX Daemon is not running. Node process will not restart automatically after file changes.[39m[22m
+[2m> [22m[2mnx run[22m @sass-project/backend:build:development
+[2m> [22mwebpack-cli build
+webpack compiled [1m[32msuccessfully[39m[22m (48a8f77cd7426ea3)
+[2m[32m[39m[22m
+[7m[1m[32m NX [39m[22m[27m  [32mSuccessfully ran target [1mbuild[22m for project @sass-project/backend[39m
+  Run duration:      11.0s
+  Cache:             0/1 hit (0%)
+  Critical path:     10.9s (1 task)
+  Recoverable time:  <1ms
+[1m[31mDebugger listening on ws://localhost:9229/f3ba8fde-8db0-43bf-995a-073860dcdad5
+Debugger listening on ws://localhost:9229/f3ba8fde-8db0-43bf-995a-073860dcdad5
+For help, see: https://nodejs.org/en/docs/inspector
+[39m[22m
+[EsewaService] Initialized in development mode with merchant: EPAYTEST
+GraphQL API ready at http://localhost:3333/graphql
+POST /graphql 200 161ms
+POST /graphql 400 56ms
+POST /graphql 200 32ms
+POST /graphql 400 32ms
+POST /graphql 200 11ms
+[7m[1m[36m NX [39m[22m[27m [1mProcess exited with code 1, waiting for changes to restart...[22m
+
+[2m[31m[39m[22m
+
+[7m[1m[31m NX [39m[22m[27m  [31mRunning target [1mserve[22m for project @sass-project/backend and [1m1[22m task it depends on did not complete[39m
+
+[2mTasks stopped before they finished:[22m
+
+[2m-[22m @sass-project/backend:serve:development
+
+[2mHint: run the command with[22m --verbose [2mfor more details.[22m
+
+  Run duration:      45.7s
+  Cache:             0/1 hit (0%)
+  Critical path:     45.6s (1 task)
+  Recoverable time:  <1ms
+
+  Recommendations:
+    - Drastically reduce your run duration by sharing a cache across your team and CI → https://cloud.nx.app/connect/koAFgeKp2s.
+    - Speed up or split the longest tasks on the critical path:
+        @sass-project/backend:build    45.6s

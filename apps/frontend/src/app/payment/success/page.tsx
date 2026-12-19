@@ -21,12 +21,13 @@ export default function PaymentSuccessPage() {
       const queryString = searchParams.toString();
 
       const response = await fetch(
-        `${process.env.NEXT_PUBLIC_BACKEND_URL}/payments/verify?${queryString}`,
+        `http://localhost:3333/api/payments/verify?${queryString}`,
         {
           method: 'GET',
           headers: {
             'Content-Type': 'application/json',
           },
+          credentials: 'include', // Include cookies
         },
       );
 
@@ -34,9 +35,25 @@ export default function PaymentSuccessPage() {
         throw new Error('Payment verification failed');
       }
 
-      const data = await response.json();
+      const data: unknown = await response.json();
 
-      if (data.success) {
+      if (!response.ok) {
+        const message =
+          typeof data === 'object' &&
+          data !== null &&
+          'error' in data &&
+          typeof data.error === 'string'
+            ? data.error
+            : 'Payment verification failed';
+        throw new Error(message);
+      }
+
+      if (
+        typeof data === 'object' &&
+        data !== null &&
+        'success' in data &&
+        data.success === true
+      ) {
         setVerified(true);
       } else {
         throw new Error('Payment not verified');

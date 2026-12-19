@@ -20,8 +20,15 @@
           "@sass-project/backend:serve"
         ],
         "options": {
-          "jestConfig": "apps/backend-e2e/jest.config.cts",
+          "jestConfig": "apps/backend-e2e/jest.config.cjs",
           "passWithNoTests": true
+        }
+      },
+      "unit": {
+        "executor": "@nx/jest:jest",
+        "options": {
+          "jestConfig": "apps/backend-e2e/jest.unit.config.cjs",
+          "passWithNoTests": false
         }
       }
     }

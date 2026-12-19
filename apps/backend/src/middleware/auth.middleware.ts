@@ -47,7 +47,7 @@ export async function requireAuth(
     // Attach user to request for downstream handlers
     (req as AuthenticatedRequest).user = user;
 
-    next();
+    return next();
   } catch (error) {
     if (error instanceof AuthorizationError) {
       return res.status(error.status).json({

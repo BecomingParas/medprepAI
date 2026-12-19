@@ -1,0 +1,63 @@
+nohup: ignoring input
+
+[7m[1m[36m NX [39m[22m[27m  [36mRunning target [1mserve[22m for project @sass-project/backend and [1m1[22m task it depends on:[39m
+
+[2m[36m[39m[22m
+
+[2m> [22m[2mnx run[22m @sass-project/backend:build
+
+[2m> [22mwebpack-cli build
+
+webpack compiled [1m[32msuccessfully[39m[22m (cb8a3dec04ba4d2c)
+
+[2m> [22m[2mnx run[22m @sass-project/backend:serve:development
+
+[1m[33mNX Daemon is not running. Node process will not restart automatically after file changes.[39m[22m
+[2m> [22m[2mnx run[22m @sass-project/backend:build:development
+[2m> [22mwebpack-cli build
+webpack compiled [1m[32msuccessfully[39m[22m (cb8a3dec04ba4d2c)
+[2m[32m[39m[22m
+[7m[1m[32m NX [39m[22m[27m  [32mSuccessfully ran target [1mbuild[22m for project @sass-project/backend[39m
+  Run duration:      1.8s
+  Cache:             0/1 hit (0%)
+  Critical path:     1.8s (1 task)
+  Recoverable time:  <1ms
+[1m[31mStarting inspector on localhost:9229 failed: address already in use
+[39m[22m
+[EsewaService] Initialized in development mode with merchant: EPAYTEST
+[1m[31mBackend server failed: Error: listen EADDRINUSE: address already in use :::3333
+[90m    at Server.setupListenHandle [as _listen2] (node:net:2008:16)[31m
+[90m    at listenInCluster (node:net:2065:12)[31m
+[90m    at Server.listen (node:net:2170:7)[31m
+    at startServer [90m(C:\Users\paras\OneDrive\Desktop\project\medprepAI\[31mapps\backend\src\main.ts:469:1[90m)[31m
+[90m    at processTicksAndRejections (node:internal/process/task_queues:104:5)[31m {
+  code: [32m'EADDRINUSE'[31m,
+  errno: [33m-4091[31m,
+  syscall: [32m'listen'[31m,
+  address: [32m'::'[31m,
+  port: [33m3333[31m
+}
+[39m[22m
+[7m[1m[36m NX [39m[22m[27m [1mProcess exited with code 1, waiting for changes to restart...[22m
+
+[2m[31m[39m[22m
+
+[7m[1m[31m NX [39m[22m[27m  [31mRunning target [1mserve[22m for project @sass-project/backend and [1m1[22m task it depends on did not complete[39m
+
+[2mTasks sto
+[2m[31m[39m[22m
+
+[7m[1m[31m NX [39m[22m[27m  [31mRunning target [1mserve[22m for project @sass-project/backend and [1m1[22m task it depends on did not complete[39m
+
+[2mTasks stopped before they finished:[22m
+
+[2m-[22m @sass-project/backend:serve:development
+
+[2mHint: run the command with[22m --verbose [2mfor more details.[22m
+
+  Run duration:      169ms
+  Cache:             1/1 hit (100%)
+  Critical path:     28ms (1 task)
+  Recoverable time:  <1ms
+ritical path:
+        @sass-project/backend:build    46.0s

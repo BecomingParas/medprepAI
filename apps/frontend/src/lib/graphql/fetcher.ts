@@ -1,3 +1,5 @@
+import { print, type DocumentNode } from 'graphql';
+
 /**
  * GraphQL Fetcher for Frontend
  * 
@@ -48,7 +50,7 @@ export async function graphqlFetcher<
   TData = unknown,
   TVariables extends Record<string, unknown> = Record<string, unknown>
 >(
-  query: string,
+  query: string | DocumentNode,
   variables?: TVariables
 ): Promise<TData> {
   const endpoint = process.env.NEXT_PUBLIC_GRAPHQL_URL || 'http://localhost:3333/graphql';
@@ -60,7 +62,7 @@ export async function graphqlFetcher<
     },
     credentials: 'include', // Send cookies for Better Auth
     body: JSON.stringify({
-      query,
+      query: typeof query === 'string' ? query : print(query),
       ...(variables && { variables }),
     }),
   });

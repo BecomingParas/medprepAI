@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import {
   ArrowRight,
@@ -20,10 +20,12 @@ import { authClient } from '@/lib/auth-client';
 import { useAuth } from '@/hooks/useAuth';
 import { ThemeToggle } from '@/components/LearningShell';
 import { Button } from '@/components/ui/button';
+import { publicPlatformSettingsOptions } from '@/lib/admin-dashboard';
 
 const siteLinks = [
   { href: '/courses', label: 'Courses' },
   { href: '/syllabus', label: 'Syllabus' },
+  { href: '/pricing', label: 'Pricing' },
   { href: '/about', label: 'About' },
   { href: '/contact', label: 'Contact' },
 ] as const;
@@ -38,6 +40,7 @@ const footerLinks = {
   ],
   platform: [
     { href: '/syllabus', label: 'Entrance syllabus' },
+    { href: '/pricing', label: 'Pricing & Plans' },
     { href: '/about', label: 'About MedPrep AI' },
     { href: '/contact', label: 'Contact us' },
     { href: '/privacy', label: 'Privacy policy' },
@@ -46,10 +49,12 @@ const footerLinks = {
 };
 
 export function Logo() {
+  const { data: settings } = useQuery(publicPlatformSettingsOptions());
+  const platformName = settings?.platformName || 'MedPrep AI Nepal';
   return (
     <Link
       href="/home"
-      aria-label="MedPrep AI Nepal home"
+      aria-label={`${platformName} home`}
       className="group flex shrink-0 items-center gap-3"
     >
       <span className="relative grid size-11 place-items-center overflow-hidden rounded-[15px] bg-gradient-to-br from-primary via-primary to-indigo-600 text-white shadow-lg shadow-primary/20 transition-all duration-300 group-hover:-rotate-3 group-hover:scale-105">
@@ -58,12 +63,12 @@ export function Logo() {
       </span>
 
       <span className="flex flex-col">
-        <span className="font-display text-[19px] font-extrabold leading-tight tracking-tight text-foreground">
-          MedPrep <span className="text-primary">AI</span>
+        <span className="max-w-40 truncate font-display text-[19px] font-extrabold leading-tight tracking-tight text-foreground">
+          {platformName}
         </span>
 
-        <span className="mt-1 text-[9px] font-bold uppercase tracking-[0.16em] text-muted-foreground">
-          Nepal · Medical entrance prep
+        <span className="mt-1 line-clamp-1 text-[9px] font-bold uppercase tracking-[0.16em] text-muted-foreground">
+          {settings?.platformDescription || 'Nepal · Medical entrance prep'}
         </span>
       </span>
     </Link>
@@ -122,6 +127,10 @@ export function SiteHeader() {
 
   const authActions = user ? (
     <>
+      <Button asChild variant="ghost" size="sm" className="rounded-xl">
+        <Link href="/subscriptions">My Subscriptions</Link>
+      </Button>
+
       <Button asChild variant="ghost" size="sm" className="rounded-xl">
         <Link href="/dashboard">Dashboard</Link>
       </Button>
@@ -262,8 +271,15 @@ export function SiteHeader() {
               {user ? (
                 <>
                   <Button asChild className="w-full rounded-xl">
+                    <Link href="/subscriptions" onClick={() => setOpen(false)}>
+                      My Subscriptions
+                      <ArrowRight className="ml-2 size-4" />
+                    </Link>
+                  </Button>
+
+                  <Button asChild variant="outline" className="w-full rounded-xl">
                     <Link href="/dashboard" onClick={() => setOpen(false)}>
-                      Go to dashboard
+                      Dashboard
                       <ArrowRight className="ml-2 size-4" />
                     </Link>
                   </Button>
@@ -306,6 +322,7 @@ export function SiteHeader() {
 }
 
 export function SiteFooter() {
+  const { data: settings } = useQuery(publicPlatformSettingsOptions());
   return (
     <footer className="relative overflow-hidden border-t border-border/60 bg-card">
       {/* Subtle background accent */}
@@ -322,8 +339,8 @@ export function SiteFooter() {
             <Logo />
 
             <p className="mt-6 max-w-sm text-sm leading-7 text-muted-foreground">
-              Learn visually. Practice smarter. Achieve your medical dream. Your
-              learning companion for medical entrance preparation in Nepal.
+              {settings?.platformDescription ||
+                'Learn visually. Practice smarter. Your learning companion for medical entrance preparation in Nepal.'}
             </p>
 
             <div className="mt-7 flex flex-wrap gap-2">
@@ -362,6 +379,16 @@ export function SiteFooter() {
                   </Link>
                 </li>
               ))}
+              {settings?.supportEmail && (
+                <li>
+                  <a
+                    href={`mailto:${settings.supportEmail}`}
+                    className="text-sm text-muted-foreground transition-colors hover:text-primary"
+                  >
+                    Support: {settings.supportEmail}
+                  </a>
+                </li>
+              )}
             </ul>
           </div>
 
@@ -410,7 +437,7 @@ export function SiteFooter() {
         {/* Bottom bar */}
         <div className="mt-8 flex flex-col gap-4 border-t border-border/60 py-7 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-xs text-muted-foreground">
-            © {new Date().getFullYear()} MedPrep AI Nepal. All rights reserved.
+            © {new Date().getFullYear()} {settings?.platformName || 'MedPrep AI Nepal'}. All rights reserved.
           </p>
 
           <p className="text-xs text-muted-foreground">

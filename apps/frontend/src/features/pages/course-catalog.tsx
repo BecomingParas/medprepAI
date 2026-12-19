@@ -1,28 +1,30 @@
 'use client';
 
 import Link from 'next/link';
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import {
   ArrowRight,
   ArrowUpRight,
   Atom,
-  AudioLines,
   BookOpen,
   Brain,
-  BriefcaseMedical,
   CheckCircle2,
   Dna,
   FlaskConical,
   GraduationCap,
-  HeartPulse,
-  Leaf,
-  Microscope,
-  ScanLine,
   Search,
   Stethoscope,
 } from 'lucide-react';
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { getProgramSlug } from '@/features/courses/course-details';
+import { Input } from '@/components/ui/input';
+import PublicLearningCourses from '@/features/pages/public-learning-courses';
+import {
+  catalogProgramsOptions,
+  type CatalogProgram,
+  type CatalogProgramCategory,
+} from '@/lib/catalog';
 
 const categories = [
   'All Courses',
@@ -32,137 +34,27 @@ const categories = [
 ] as const;
 
 type Category = (typeof categories)[number];
-type ProgramCategory = Exclude<Category, 'All Courses'>;
-
-const programs: {
-  name: string;
-  description: string;
-  category: ProgramCategory;
-  icon: typeof Stethoscope;
-  image: string;
-  imagePosition?: string;
-}[] = [
-  {
-    name: 'MBBS',
-    description: 'Bachelor of Medicine, Bachelor of Surgery',
-    category: 'Medical',
-    icon: Stethoscope,
-    image:
-      'https://images.unsplash.com/photo-1559757175-0eb30cd8c063?auto=format&fit=crop&w=900&q=85',
-  },
-  {
-    name: 'BDS',
-    description: 'Bachelor of Dental Surgery',
-    category: 'Medical',
-    icon: BriefcaseMedical,
-    image:
-      'https://images.unsplash.com/photo-1606811971618-4486d14f3f99?auto=format&fit=crop&w=900&q=85',
-  },
-  {
-    name: 'BSc Nursing',
-    description: 'Bachelor of Science in Nursing',
-    category: 'Medical',
-    icon: HeartPulse,
-    image:
-      'https://images.unsplash.com/photo-1584515933487-779824d29309?auto=format&fit=crop&w=900&q=85',
-  },
-  {
-    name: 'B Pharmacy',
-    description: 'Bachelor of Pharmacy',
-    category: 'Paramedical',
-    icon: FlaskConical,
-    image:
-      'https://images.unsplash.com/photo-1585435557343-3b092031a831?auto=format&fit=crop&w=900&q=85',
-  },
-  {
-    name: 'B Optometry',
-    description: 'Bachelor of Optometry',
-    category: 'Paramedical',
-    icon: Brain,
-    image:
-      'https://images.unsplash.com/photo-1574258495973-f010dfbb5371?auto=format&fit=crop&w=900&q=85',
-  },
-  {
-    name: 'BMLT',
-    description: 'Bachelor of Medical Laboratory Technology',
-    category: 'Paramedical',
-    icon: Microscope,
-    image:
-      'https://images.unsplash.com/photo-1579154204601-01588f351e67?auto=format&fit=crop&w=900&q=85',
-  },
-  {
-    name: 'BMIT',
-    description: 'Bachelor of Medical Imaging Technology',
-    category: 'Paramedical',
-    icon: ScanLine,
-    image:
-      'https://images.unsplash.com/photo-1511174511562-5f7f18b874f8?auto=format&fit=crop&w=900&q=85',
-  },
-  {
-    name: 'BPH',
-    description: 'Bachelor of Public Health',
-    category: 'Paramedical',
-    icon: HeartPulse,
-    image:
-      'https://images.unsplash.com/photo-1505751172876-fa1923c5c528?auto=format&fit=crop&w=900&q=85',
-  },
-  {
-    name: 'BPT',
-    description: 'Bachelor of Physiotherapy',
-    category: 'Paramedical',
-    icon: ArrowUpRight,
-    image:
-      'https://images.unsplash.com/photo-1576091160399-112ba8d25d1d?auto=format&fit=crop&w=900&q=85',
-  },
-  {
-    name: 'BASLP',
-    description: 'Bachelor of Audiology and Speech-Language Pathology',
-    category: 'Paramedical',
-    icon: AudioLines,
-    image:
-      'https://images.unsplash.com/photo-1516549655169-df83a0774514?auto=format&fit=crop&w=900&q=85',
-  },
-  {
-    name: 'BSc Agriculture',
-    description: 'Bachelor of Science in Agriculture',
-    category: 'Applied Science & Technology',
-    icon: Leaf,
-    image:
-      'https://images.unsplash.com/photo-1500382017468-9049fed747ef?auto=format&fit=crop&w=900&q=85',
-  },
-  {
-    name: 'Veterinary Science',
-    description: 'Bachelor of Veterinary Science & Animal Husbandry',
-    category: 'Applied Science & Technology',
-    icon: Dna,
-    image:
-      'https://images.unsplash.com/photo-1516734212186-a967f81ad0d7?auto=format&fit=crop&w=900&q=85',
-  },
-  {
-    name: 'BSc Forestry',
-    description: 'Bachelor of Science in Forestry',
-    category: 'Applied Science & Technology',
-    icon: Leaf,
-    image:
-      'https://images.unsplash.com/photo-1448375240586-882707db888b?auto=format&fit=crop&w=900&q=85',
-  },
-  {
-    name: 'B Technology',
-    description: 'Bachelor of Technology',
-    category: 'Applied Science & Technology',
-    icon: Atom,
-    image:
-      'https://images.unsplash.com/photo-1581091226825-a6a2a5aee158?auto=format&fit=crop&w=900&q=85',
-  },
-  {
-    name: 'Food Technology',
-    description: 'Bachelor of Science in Food Technology',
-    category: 'Applied Science & Technology',
-    icon: FlaskConical,
-    image:
-      'https://images.unsplash.com/photo-1490645935967-10de6ba17061?auto=format&fit=crop&w=900&q=85',
-  },
-];
+const categoryLabels: Record<
+  CatalogProgramCategory,
+  Exclude<Category, 'All Courses'>
+> = {
+  MEDICAL: 'Medical',
+  PARAMEDICAL: 'Paramedical',
+  APPLIED_SCIENCE_TECHNOLOGY: 'Applied Science & Technology',
+};
+const categoryValues: Record<
+  Exclude<Category, 'All Courses'>,
+  CatalogProgramCategory
+> = {
+  Medical: 'MEDICAL',
+  Paramedical: 'PARAMEDICAL',
+  'Applied Science & Technology': 'APPLIED_SCIENCE_TECHNOLOGY',
+};
+const categoryIcons: Record<CatalogProgramCategory, typeof Stethoscope> = {
+  MEDICAL: Stethoscope,
+  PARAMEDICAL: BookOpen,
+  APPLIED_SCIENCE_TECHNOLOGY: Atom,
+};
 
 const studySubjects = [
   {
@@ -227,12 +119,12 @@ const preparationSteps = [
   },
 ];
 
-function ProgramCard({ program }: { program: (typeof programs)[number] }) {
-  const Icon = program.icon;
+function ProgramCard({ program }: { program: CatalogProgram }) {
+  const Icon = categoryIcons[program.category];
 
   return (
     <Link
-      href={`/courses/${getProgramSlug(program.name)}`}
+      href={`/courses/${program.slug}`}
       aria-label={`View ${program.name} course details`}
       className="group flex h-full flex-col overflow-hidden rounded-2xl border border-border/70 bg-card transition-all duration-300 hover:-translate-y-1 hover:border-rose-700/30 hover:shadow-xl hover:shadow-rose-950/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-700 focus-visible:ring-offset-2"
     >
@@ -243,7 +135,6 @@ function ProgramCard({ program }: { program: (typeof programs)[number] }) {
           alt={`${program.name} education`}
           loading="lazy"
           className="size-full object-cover transition-transform duration-700 group-hover:scale-110"
-          style={{ objectPosition: program.imagePosition ?? 'center' }}
         />
 
         <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/10 to-black/10" />
@@ -251,7 +142,7 @@ function ProgramCard({ program }: { program: (typeof programs)[number] }) {
         <div className="absolute left-4 top-4">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-white/30 bg-black/30 px-3 py-1.5 text-[11px] font-semibold text-white shadow-sm backdrop-blur-md">
             <span className="size-1.5 rounded-full bg-rose-400" />
-            {program.category}
+            {categoryLabels[program.category]}
           </span>
         </div>
 
@@ -337,6 +228,25 @@ function SubjectCard({ subject }: { subject: (typeof studySubjects)[number] }) {
 }
 
 export default function CourseCatalog() {
+  const programsQuery = useQuery(catalogProgramsOptions());
+  const [search, setSearch] = useState('');
+  const programs = programsQuery.data ?? [];
+  const normalizedSearch = search.trim().toLowerCase();
+
+  function filterPrograms(category: Category) {
+    return programs.filter((program) => {
+      const matchesCategory =
+        category === 'All Courses' ||
+        program.category === categoryValues[category];
+      const matchesSearch =
+        !normalizedSearch ||
+        `${program.name} ${program.description}`
+          .toLowerCase()
+          .includes(normalizedSearch);
+      return matchesCategory && matchesSearch;
+    });
+  }
+
   return (
     <div className="landing-page min-h-screen">
       {/* Hero */}
@@ -463,9 +373,24 @@ export default function CourseCatalog() {
             </p>
           </div>
 
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <BookOpen className="size-4 text-rose-700" />
-            <span>{programs.length} academic pathways</span>
+          <div className="flex flex-col gap-3 sm:items-end">
+            <div className="flex items-center gap-2 text-sm text-muted-foreground">
+              <BookOpen className="size-4 text-rose-700" />
+              <span>{programs.length} academic pathways</span>
+            </div>
+            <div className="relative w-full sm:w-72">
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+              />
+              <Input
+                aria-label="Search programs"
+                placeholder="Search programs..."
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                className="pl-9"
+              />
+            </div>
           </div>
         </div>
 
@@ -480,7 +405,8 @@ export default function CourseCatalog() {
                   category === 'All Courses'
                     ? programs.length
                     : programs.filter(
-                        (program) => program.category === category,
+                        (program) =>
+                          program.category === categoryValues[category],
                       ).length;
 
                 return (
@@ -500,10 +426,7 @@ export default function CourseCatalog() {
           </div>
 
           {categories.map((category) => {
-            const visiblePrograms =
-              category === 'All Courses'
-                ? programs
-                : programs.filter((program) => program.category === category);
+            const visiblePrograms = filterPrograms(category);
 
             return (
               <TabsContent
@@ -520,21 +443,44 @@ export default function CourseCatalog() {
                     programs
                   </p>
                   <span className="hidden items-center gap-1 text-xs text-muted-foreground sm:flex">
-                    <Search className="size-3.5" />
-                    Explore available pathways
+                    Search published programs
                   </span>
                 </div>
 
-                <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-                  {visiblePrograms.map((program) => (
-                    <ProgramCard key={program.name} program={program} />
+                {programsQuery.isPending && (
+                  <p className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">
+                    Loading programs...
+                  </p>
+                )}
+                {programsQuery.isError && (
+                  <p
+                    role="alert"
+                    className="rounded-xl border border-destructive/30 p-8 text-center text-sm text-destructive"
+                  >
+                    Could not load programs: {programsQuery.error.message}
+                  </p>
+                )}
+                {programsQuery.isSuccess &&
+                  (visiblePrograms.length > 0 ? (
+                    <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                      {visiblePrograms.map((program) => (
+                        <ProgramCard key={program.id} program={program} />
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">
+                      {programs.length === 0
+                        ? 'No published programs yet.'
+                        : 'No programs match your search.'}
+                    </p>
                   ))}
-                </div>
               </TabsContent>
             );
           })}
         </Tabs>
       </section>
+
+      <PublicLearningCourses />
 
       {/* Entrance preparation */}
       <section className="relative overflow-hidden border-y bg-muted/20">

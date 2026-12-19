@@ -20,6 +20,12 @@ function badInput(message: string): never {
   });
 }
 
+function isUuid(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+    value,
+  );
+}
+
 function resultFrom(
   examAttempt: {
     id: string;
@@ -183,6 +189,7 @@ export const examinationResolvers = {
       context: LearningContext,
     ) => {
       const user = requireUser(context.user);
+      if (!isUuid(attemptId)) badInput('Mock exam attempt identifier is invalid.');
       const examAttempt = await context.prisma.mockExamAttempt.findFirst({
         where: { id: attemptId, userId: user.id },
         include: {
@@ -206,11 +213,55 @@ export const examinationResolvers = {
         return resultFrom(examAttempt, await storedAnswers());
       }
 
+      const submittedAt = new Date();
+      const deadline =
+        examAttempt.startedAt.getTime() +
+        examAttempt.exam.durationSeconds * 1000;
+      if (submittedAt.getTime() > deadline + 5_000) {
+        const finalized = await context.prisma.mockExamAttempt.updateMany({
+          where: { id: examAttempt.id, userId: user.id, submittedAt: null },
+          data: {
+            score: 0,
+            submittedAt,
+            timeSpentMs: examAttempt.exam.durationSeconds * 1000,
+          },
+        });
+        if (finalized.count !== 1) {
+          const current = await context.prisma.mockExamAttempt.findUniqueOrThrow({
+            where: { id: examAttempt.id },
+            include: {
+              exam: {
+                include: { questions: { orderBy: { position: 'asc' } } },
+              },
+            },
+          });
+          if (current.submittedAt) {
+            return resultFrom(current, await storedAnswers());
+          }
+          throw new GraphQLError('The mock exam attempt changed; try again.', {
+            extensions: { code: 'CONFLICT' },
+          });
+        }
+        const expiredAttempt =
+          await context.prisma.mockExamAttempt.findUniqueOrThrow({
+            where: { id: examAttempt.id },
+            include: {
+              exam: {
+                include: { questions: { orderBy: { position: 'asc' } } },
+              },
+            },
+          });
+        return resultFrom(expiredAttempt, []);
+      }
+
       const examQuestions = new Map(
         examAttempt.exam.questions.map((question) => [question.id, question]),
       );
       const seen = new Set<string>();
       const answerRows = answers.map((answer) => {
+        if (!isUuid(answer.examQuestionId)) {
+          badInput('Each submitted answer must include a valid exam question identifier.');
+        }
         const question = examQuestions.get(answer.examQuestionId);
         if (!question || seen.has(answer.examQuestionId)) {
           badInput('Each submitted answer must match one unique exam question.');
@@ -235,7 +286,6 @@ export const examinationResolvers = {
         };
       });
       const score = answerRows.filter((answer) => answer.isCorrect).length;
-      const submittedAt = new Date();
       const elapsed = Math.max(
         0,
         submittedAt.getTime() - examAttempt.startedAt.getTime(),

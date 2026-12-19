@@ -1,12 +1,14 @@
 import 'server-only';
 
-import { AuthorizationError, getAuthenticatedUser } from '@sass-project/auth';
+import {
+  AuthorizationError,
+  getAuthenticatedUser,
+  type AuthenticatedUser,
+} from '@sass-project/auth';
 import {
   apiError,
-  hasPermission,
   PERMISSIONS,
   type ApiErrorCode,
-  type AuthUser,
 } from '@sass-project/shared';
 import { NextResponse } from 'next/server';
 
@@ -32,7 +34,7 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-export async function requireAuthenticatedUser(request: Request): Promise<AuthUser> {
+export async function requireAuthenticatedUser(request: Request): Promise<AuthenticatedUser> {
   try {
     return await getAuthenticatedUser(request.headers);
   } catch (error) {
@@ -43,8 +45,8 @@ export async function requireAuthenticatedUser(request: Request): Promise<AuthUs
   }
 }
 
-export function requireAdmin(user: AuthUser): void {
-  if (!hasPermission(user.role, PERMISSIONS.manageContent)) {
+export function requireAdmin(user: AuthenticatedUser): void {
+  if (!user.permissions.includes(PERMISSIONS.manageContent)) {
     throw new ApiError('Admin access required.', 403);
   }
 }

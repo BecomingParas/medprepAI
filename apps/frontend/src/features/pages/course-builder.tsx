@@ -9,10 +9,10 @@ import {
   Plus,
   Pencil,
   Trash2,
-  Eye,
   EyeOff,
   BookOpen,
   FileText,
+  ListChecks,
 } from 'lucide-react';
 import Link from 'next/link';
 import { toast } from 'sonner';
@@ -41,6 +41,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import {
   adminCourseDetailOptions,
+  adminCourseQuestionsOptions,
   createModule,
   updateModule,
   deleteModule,
@@ -48,7 +49,8 @@ import {
   updateLesson,
   deleteLesson,
   publishCourse,
-  type CourseModule,
+  setLessonQuestions,
+  type CourseQuestion,
   type Lesson,
   type ModuleInput,
   type LessonInput,
@@ -76,6 +78,13 @@ export default function CourseBuilder({ courseId }: CourseBuilderProps) {
   const [selectedModuleId, setSelectedModuleId] = useState<string | null>(null);
   const [editingModule, setEditingModule] = useState<EditingModule | null>(null);
   const [editingLesson, setEditingLesson] = useState<EditingLesson | null>(null);
+  const [questionLesson, setQuestionLesson] = useState<Lesson | null>(null);
+  const [questionIds, setQuestionIds] = useState<string[]>([]);
+  const [questionSearch, setQuestionSearch] = useState('');
+  const questionsQuery = useQuery({
+    ...adminCourseQuestionsOptions(questionSearch),
+    enabled: questionLesson !== null,
+  });
 
   const course = courseQuery.data;
   const modules = course?.modules || [];
@@ -150,6 +159,24 @@ export default function CourseBuilder({ courseId }: CourseBuilderProps) {
     onError,
   });
 
+  const setLessonQuestionsMutation = useMutation({
+    mutationFn: ({
+      lessonId,
+      selectedQuestionIds,
+    }: {
+      lessonId: string;
+      selectedQuestionIds: string[];
+    }) => setLessonQuestions(lessonId, selectedQuestionIds),
+    onSuccess: async () => {
+      toast.success('Lesson questions updated.');
+      setQuestionLesson(null);
+      setQuestionIds([]);
+      setQuestionSearch('');
+      await refresh();
+    },
+    onError,
+  });
+
   const publishCourseMutation = useMutation({
     mutationFn: () => publishCourse(courseId),
     onSuccess: async () => {
@@ -178,6 +205,34 @@ export default function CourseBuilder({ courseId }: CourseBuilderProps) {
       createLessonMutation.mutate({ moduleId: selectedModuleId, input: editingLesson });
     }
   }
+
+  function openQuestionManager(lesson: Lesson) {
+    setQuestionLesson(lesson);
+    setQuestionIds(
+      lesson.lessonQuestions?.map(({ question }) => question.id) ?? [],
+    );
+    setQuestionSearch('');
+  }
+
+  function toggleQuestion(questionId: string, checked: boolean) {
+    setQuestionIds((current) =>
+      checked
+        ? current.includes(questionId)
+          ? current
+          : [...current, questionId]
+        : current.filter((id) => id !== questionId),
+    );
+  }
+
+  const availableQuestions = Array.from(
+    new Map(
+      [
+        ...(questionLesson?.lessonQuestions?.map(({ question }) => question) ??
+          []),
+        ...(questionsQuery.data ?? []),
+      ].map((question) => [question.id, question] as const),
+    ).values(),
+  );
 
   if (courseQuery.isPending) {
     return (
@@ -416,10 +471,21 @@ export default function CourseBuilder({ courseId }: CourseBuilderProps) {
                             </p>
                           )}
                         </div>
-                        <div className="flex shrink-0 items-center gap-2">
+                        <div className="flex flex-wrap items-center justify-end gap-2">
                           <Badge variant="outline" className="text-xs">
                             {lesson.type}
                           </Badge>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => openQuestionManager(lesson)}
+                            aria-label={`Manage questions for ${lesson.title}`}
+                          >
+                            <ListChecks className="size-4" />
+                            <span className="ml-1">
+                              MCQs ({lesson.lessonQuestions?.length ?? 0})
+                            </span>
+                          </Button>
                           <Button
                             variant="ghost"
                             size="icon"
@@ -670,6 +736,122 @@ export default function CourseBuilder({ courseId }: CourseBuilderProps) {
               </div>
             </form>
           )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={questionLesson !== null}
+        onOpenChange={(open) => {
+          if (!open) setQuestionLesson(null);
+        }}
+      >
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Lesson question bank</DialogTitle>
+            <DialogDescription>
+              Select active MCQs for {questionLesson?.title}. Each question
+              retains its subject and chapter association.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <Input
+              value={questionSearch}
+              onChange={(event) => setQuestionSearch(event.target.value)}
+              placeholder="Search question, subject, or chapter"
+              aria-label="Search question bank"
+              maxLength={100}
+            />
+            <p className="text-sm text-muted-foreground" aria-live="polite">
+              {questionIds.length} question{questionIds.length === 1 ? '' : 's'}{' '}
+              selected
+            </p>
+            <p className="text-xs text-muted-foreground">
+              Showing up to 100 active matches. Previously assigned archived
+              questions can be removed but not newly assigned.
+            </p>
+            {questionsQuery.isPending && (
+              <p className="text-sm text-muted-foreground">
+                Loading questions…
+              </p>
+            )}
+            {questionsQuery.isError && (
+              <p role="alert" className="text-sm text-destructive">
+                Could not load questions: {questionsQuery.error.message}
+              </p>
+            )}
+            {questionsQuery.isSuccess && availableQuestions.length === 0 && (
+              <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+                No questions match this search.
+              </p>
+            )}
+            <ul className="max-h-[45vh] space-y-2 overflow-y-auto">
+              {availableQuestions.map((question: CourseQuestion) => {
+                const checked = questionIds.includes(question.id);
+                return (
+                  <li
+                    key={question.id}
+                    className="rounded-lg border p-3"
+                  >
+                    <label className="flex cursor-pointer items-start gap-3">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        disabled={!checked && question.is_archived === true}
+                        onChange={(event) =>
+                          toggleQuestion(question.id, event.target.checked)
+                        }
+                        className="mt-1 size-4 accent-primary"
+                      />
+                      <span className="min-w-0 flex-1">
+                        <span className="flex flex-wrap gap-2 text-xs">
+                          <Badge variant="secondary">{question.subject}</Badge>
+                          <Badge variant="outline">{question.chapter}</Badge>
+                          <Badge variant="outline" className="capitalize">
+                            {question.difficulty}
+                          </Badge>
+                          {question.is_archived && (
+                            <Badge variant="destructive">Archived</Badge>
+                          )}
+                        </span>
+                        <span className="mt-2 block text-sm">
+                          {question.stem}
+                        </span>
+                      </span>
+                    </label>
+                  </li>
+                );
+              })}
+            </ul>
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setQuestionLesson(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                disabled={
+                  !questionLesson ||
+                  setLessonQuestionsMutation.isPending ||
+                  questionsQuery.isPending
+                }
+                onClick={() => {
+                  if (questionLesson) {
+                    setLessonQuestionsMutation.mutate({
+                      lessonId: questionLesson.id,
+                      selectedQuestionIds: questionIds,
+                    });
+                  }
+                }}
+              >
+                {setLessonQuestionsMutation.isPending
+                  ? 'Saving…'
+                  : 'Save questions'}
+              </Button>
+            </div>
+          </div>
         </DialogContent>
       </Dialog>
     </div>

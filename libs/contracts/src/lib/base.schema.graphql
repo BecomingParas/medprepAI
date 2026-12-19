@@ -1,0 +1,20 @@
+# Base scalars used across all schemas
+scalar DateTime
+scalar BigInt
+
+# Base User type
+type User {
+  id: ID!
+  name: String!
+  email: String!
+  image: String
+}
+
+# Base Query and Mutation types
+type Query {
+  _empty: String
+}
+
+type Mutation {
+  _empty: String
+}

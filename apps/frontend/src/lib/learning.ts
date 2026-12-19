@@ -55,6 +55,9 @@ export type LearningData = {
   bookmarks: { question_id: string }[];
   chapters: { id: string; subject: string; name: string; overview: string }[];
   isAdmin: boolean;
+  canManageUsers: boolean;
+  roleKeys: string[];
+  permissions: string[];
   dailyQuestionGoal: number;
 };
 

@@ -2,6 +2,7 @@ import { queryOptions } from '@tanstack/react-query';
 import {
   ADMIN_CATALOG_PROGRAMS_QUERY,
   ADMIN_ENTRANCE_SYLLABUS_GROUPS_QUERY,
+  CATALOG_PROGRAM_QUERY,
   CATALOG_PROGRAMS_QUERY,
   DELETE_CATALOG_PROGRAM_MUTATION,
   DELETE_ENTRANCE_SYLLABUS_GROUP_MUTATION,
@@ -31,6 +32,14 @@ export type CatalogProgramInput = Omit<CatalogProgram, 'id'> & {
   id?: string;
 };
 
+export type SyllabusColor =
+  | 'blue'
+  | 'green'
+  | 'violet'
+  | 'amber'
+  | 'rose'
+  | 'slate';
+
 export type SyllabusTopic = {
   name: string;
   questions: number | null;
@@ -40,7 +49,7 @@ export type SyllabusTopic = {
 export type SyllabusSubject = {
   name: string;
   questions: number;
-  color: string;
+  color: SyllabusColor;
   topics: SyllabusTopic[];
 };
 
@@ -49,6 +58,8 @@ export type EntranceSyllabusGroup = {
   groupNumber: number;
   title: string;
   programs: string;
+  description: string;
+  image: string;
   subjects: SyllabusSubject[];
   position: number;
   isPublished: boolean;
@@ -66,6 +77,18 @@ export const catalogProgramsOptions = () =>
         catalogPrograms: CatalogProgram[];
       }>(CATALOG_PROGRAMS_QUERY);
       return result.catalogPrograms;
+    },
+    staleTime: 30_000,
+  });
+
+export const catalogProgramOptions = (slug: string) =>
+  queryOptions({
+    queryKey: ['catalog-program', slug],
+    queryFn: async () => {
+      const result = await graphqlRequest<{
+        catalogProgram: CatalogProgram | null;
+      }>(CATALOG_PROGRAM_QUERY, { slug });
+      return result.catalogProgram;
     },
     staleTime: 30_000,
   });
