@@ -30,7 +30,7 @@ export type LearningNavigationGroup = {
   items: readonly LearningNavigationItem[];
 };
 
-const studentNavigationGroups = [
+const studentNavigationGroups: readonly LearningNavigationGroup[] = [
   {
     label: 'Workspace',
     items: [
@@ -78,9 +78,9 @@ const studentNavigationGroups = [
       },
     ],
   },
-] as const satisfies readonly LearningNavigationGroup[];
+];
 
-const adminNavigationGroups = [
+const adminNavigationGroups: readonly LearningNavigationGroup[] = [
   {
     label: 'Overview',
     items: [
@@ -189,7 +189,7 @@ const adminNavigationGroups = [
       },
     ],
   },
-] as const satisfies readonly LearningNavigationGroup[];
+];
 
 export const learningNavigationGroups = studentNavigationGroups;
 
@@ -220,7 +220,7 @@ export function getVisibleLearningNavigationGroups(
   role: LearningRole,
   canManageUsers = false,
   permissions?: readonly string[],
-) {
+): readonly LearningNavigationGroup[] {
   if (role === 'student') return studentNavigationGroups;
   return adminNavigationGroups
     .filter((group) => group.label !== 'User management' || canManageUsers)

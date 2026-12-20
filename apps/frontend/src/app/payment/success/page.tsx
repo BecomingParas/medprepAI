@@ -1,14 +1,12 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 
 export default function PaymentSuccessPage() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const [verifying, setVerifying] = useState(true);
-  const [verified, setVerified] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -49,13 +47,11 @@ export default function PaymentSuccessPage() {
       }
 
       if (
-        typeof data === 'object' &&
-        data !== null &&
-        'success' in data &&
-        data.success === true
+        typeof data !== 'object' ||
+        data === null ||
+        !('success' in data) ||
+        data.success !== true
       ) {
-        setVerified(true);
-      } else {
         throw new Error('Payment not verified');
       }
     } catch (err: any) {

@@ -202,7 +202,7 @@ export default function LearningWorkspace() {
 
             <TabsContent
               value="visualize"
-              forceMount={isSolidFrictionTopic}
+              forceMount={isSolidFrictionTopic ? true : undefined}
               className="mt-6"
             >
               <section className="rounded-lg border bg-card p-5 shadow-card">

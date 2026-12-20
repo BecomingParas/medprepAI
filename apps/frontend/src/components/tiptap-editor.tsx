@@ -8,7 +8,7 @@ import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight';
 import Placeholder from '@tiptap/extension-placeholder';
 import Underline from '@tiptap/extension-underline';
 import TextAlign from '@tiptap/extension-text-align';
-import { lowlight } from 'lowlight';
+import { common, createLowlight } from 'lowlight';
 import {
   Bold,
   Italic,
@@ -40,6 +40,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useState, useCallback } from 'react';
 import { cn } from '@/lib/utils';
+
+const lowlight = createLowlight(common);
 
 type TiptapEditorProps = {
   content: string;

@@ -16,6 +16,12 @@
 import { useState } from 'react';
 // import { useTodosQuery, useCreateTodoMutation, useUpdateTodoMutation, useDeleteTodoMutation } from '@sass-project/contracts/generated/react-query-hooks';
 
+type TodoListItem = {
+  id: string;
+  title: string;
+  completed: boolean;
+};
+
 /**
  * Example Todo List Component
  * 
@@ -56,7 +62,7 @@ export function TodoListExample() {
 
   // BEFORE CODEGEN: Mock data for demonstration
   const todosQuery = {
-    data: { todos: [] },
+    data: { todos: [] as TodoListItem[] },
     isLoading: false,
     error: null,
   };

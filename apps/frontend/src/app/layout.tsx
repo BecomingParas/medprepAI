@@ -4,6 +4,8 @@ import type { Metadata } from 'next';
 import { AppProviders } from './providers';
 import { getPublicPlatformSettings } from '@/lib/server/public-platform-settings';
 
+export const dynamic = 'force-dynamic';
+
 export async function generateMetadata(): Promise<Metadata> {
   const settings = await getPublicPlatformSettings();
   return {

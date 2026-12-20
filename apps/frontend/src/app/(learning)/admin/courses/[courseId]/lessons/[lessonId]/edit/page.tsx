@@ -4,7 +4,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState, useEffect } from 'react';
 import { toast } from 'sonner';
-import { ArrowLeft, Save, Eye, Loader2 } from 'lucide-react';
+import { ArrowLeft, Save, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -108,14 +108,14 @@ export default function LessonEditorPage() {
 
   // Auto-save every 30 seconds if there are changes
   useEffect(() => {
-    if (hasUnsavedChanges) {
-      const timer = setTimeout(() => {
-        handleSave();
-        toast.info('Auto-saved');
-      }, 30000);
+    if (!hasUnsavedChanges) return;
 
-      return () => clearTimeout(timer);
-    }
+    const timer = setTimeout(() => {
+      handleSave();
+      toast.info('Auto-saved');
+    }, 30000);
+
+    return () => clearTimeout(timer);
   }, [hasUnsavedChanges, title, slug, description, content, type, videoUrl, duration, isFreePreview]);
 
   // Warn before leaving with unsaved changes

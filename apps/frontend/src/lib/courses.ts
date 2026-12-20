@@ -1,4 +1,4 @@
-import { queryOptions } from '@tanstack/react-query';
+import { queryOptions, useQuery } from '@tanstack/react-query';
 import {
   ADMIN_COURSES_QUERY,
   ADMIN_INSTRUCTORS_QUERY,

@@ -1,6 +1,9 @@
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../generated/prisma/client.ts";
 
+export { Prisma } from "../generated/prisma/client.ts";
+export type { PrismaClient } from "../generated/prisma/client.ts";
+
 const connectionString = process.env.DATABASE_URL;
 
 if (!connectionString) {
