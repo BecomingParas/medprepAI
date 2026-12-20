@@ -15,6 +15,13 @@ export const learningTypeDefs = `#graphql
     source_url: String
     source_year: Int
     source_notes: String
+    source_exam: String
+    source_set: String
+    source_question_number: String
+    source_origin: String
+    cognitive_level: String
+    review_status: String!
+    mec_topic_code: String
     visual_prompt: String!
   }
 
@@ -79,6 +86,20 @@ export const learningTypeDefs = `#graphql
     mastered: Boolean!
   }
 
+  type MecTopicAccuracySummary {
+    topicCode: String!
+    attempts: Int!
+    correct: Int!
+    accuracy: Int!
+  }
+
+  type CognitiveLevelAccuracySummary {
+    level: String!
+    attempts: Int!
+    correct: Int!
+    accuracy: Int!
+  }
+
   type DailyAccuracySummary {
     date: String!
     attempts: Int!
@@ -99,6 +120,8 @@ export const learningTypeDefs = `#graphql
     id: ID!
     title: String!
     score: Int
+    scoreValue: Float!
+    blueprintCode: String
     totalQuestions: Int!
     startedAt: String!
     submittedAt: String
@@ -111,6 +134,8 @@ export const learningTypeDefs = `#graphql
     overallAccuracy: Int
     subjectAccuracy: [AccuracySummary!]!
     chapterAccuracy: [ChapterAccuracySummary!]!
+    mecTopicAccuracy: [MecTopicAccuracySummary!]!
+    cognitiveLevelAccuracy: [CognitiveLevelAccuracySummary!]!
     chaptersMastered: Int!
     dailyQuestionGoal: Int!
     dailyQuestionsCompleted: Int!
@@ -146,6 +171,14 @@ export const learningTypeDefs = `#graphql
     title: String!
     durationSeconds: Int!
     startedAt: String!
+    blueprintCode: String
+    syllabusRevisionCode: String
+    correctMark: Float
+    incorrectMark: Float
+    unansweredMark: Float
+    recallPercent: Int
+    understandingPercent: Int
+    applicationPercent: Int
     questions: [MockExamQuestionView!]!
   }
 
@@ -166,6 +199,10 @@ export const learningTypeDefs = `#graphql
   type MockExamResult {
     attemptId: ID!
     score: Int!
+    scoreValue: Float!
+    correctCount: Int!
+    incorrectCount: Int!
+    unansweredCount: Int!
     totalQuestions: Int!
     submittedAt: String!
     timeSpentMs: Int
@@ -233,6 +270,33 @@ export const learningTypeDefs = `#graphql
     isPublished: Boolean!
   }
 
+  type MecSyllabusNodeView {
+    nodeCode: String!
+    type: String!
+    name: String!
+    summary: String!
+    questionCount: Int
+    parentCode: String
+    position: Int!
+  }
+
+  type MecGroupISyllabus {
+    revisionCode: String!
+    authority: String!
+    title: String!
+    revisionLabel: String!
+    effectiveDate: String!
+    questionCount: Int!
+    durationSeconds: Int!
+    correctMark: Float!
+    incorrectMark: Float!
+    unansweredMark: Float!
+    recallPercent: Int!
+    understandingPercent: Int!
+    applicationPercent: Int!
+    nodes: [MecSyllabusNodeView!]!
+  }
+
   input QuestionInput {
     id: ID
     subject: String!
@@ -248,6 +312,13 @@ export const learningTypeDefs = `#graphql
     source_url: String
     source_year: Int
     source_notes: String
+    source_exam: String
+    source_set: String
+    source_question_number: String
+    source_origin: String
+    cognitive_level: String
+    review_status: String
+    mec_topic_code: String
   }
 
   input ChapterInput {
@@ -350,6 +421,7 @@ export const learningTypeDefs = `#graphql
     adminCatalogPrograms: [CatalogProgram!]!
     entranceSyllabusGroups: [EntranceSyllabusGroup!]!
     adminEntranceSyllabusGroups: [EntranceSyllabusGroup!]!
+    mecGroupISyllabus: MecGroupISyllabus
   }
 
   extend type Mutation {
@@ -360,6 +432,7 @@ export const learningTypeDefs = `#graphql
     touchStudySession(sessionId: ID!): StudySessionState!
     endStudySession(sessionId: ID!): Boolean!
     startMockExam(questionCount: Int!): StartedMockExam!
+    startMecGroupIMockExam: StartedMockExam!
     submitMockExam(attemptId: ID!, answers: [MockExamAnswerInput!]!): MockExamResult!
     setDailyQuestionGoal(target: Int!): Boolean!
     setBookmark(questionId: ID!, saved: Boolean!): Boolean!
@@ -380,6 +453,7 @@ export const LEARNING_DATA_QUERY = `query LearningData {
     questions {
       id subject chapter difficulty stem options correct_index explanation image_url is_archived
       provenance source_title source_url source_year source_notes visual_prompt
+      source_exam source_set source_question_number source_origin cognitive_level review_status mec_topic_code
     }
     attempts {
       question_id is_correct created_at subject chapter question_stem
@@ -405,13 +479,15 @@ export const DASHBOARD_ANALYTICS_QUERY = `query DashboardAnalytics($range: Strin
     studyStreak studyTimeMs bookmarkedQuestionCount
     subjectAccuracy { name attempts correct accuracy }
     chapterAccuracy { subject chapter attempts correct accuracy mastered }
+    mecTopicAccuracy { topicCode attempts correct accuracy }
+    cognitiveLevelAccuracy { level attempts correct accuracy }
     dailyTrend { date attempts correct accuracy }
     recentActivity {
       question_id is_correct created_at subject chapter question_stem
       question { id subject chapter stem }
     }
     enrollments { courseId title slug completedLessons totalLessons completion }
-    mockExams { id title score totalQuestions startedAt submittedAt timeSpentMs }
+    mockExams { id title score scoreValue blueprintCode totalQuestions startedAt submittedAt timeSpentMs }
   }
 }`;
 
@@ -455,14 +531,32 @@ export const END_STUDY_SESSION_MUTATION = `mutation EndStudySession($sessionId: 
 
 export const START_MOCK_EXAM_MUTATION = `mutation StartMockExam($questionCount: Int!) {
   startMockExam(questionCount: $questionCount) {
-    attemptId examId title durationSeconds startedAt
+    attemptId examId title durationSeconds startedAt blueprintCode syllabusRevisionCode
+    correctMark incorrectMark unansweredMark recallPercent understandingPercent applicationPercent
     questions { id questionId subject chapter stem options }
+  }
+}`;
+
+export const START_MEC_GROUP_I_MOCK_EXAM_MUTATION = `mutation StartMecGroupIMockExam {
+  startMecGroupIMockExam {
+    attemptId examId title durationSeconds startedAt blueprintCode syllabusRevisionCode
+    correctMark incorrectMark unansweredMark recallPercent understandingPercent applicationPercent
+    questions { id questionId subject chapter stem options }
+  }
+}`;
+
+export const MEC_GROUP_I_SYLLABUS_QUERY = `query MecGroupISyllabus {
+  mecGroupISyllabus {
+    revisionCode authority title revisionLabel effectiveDate
+    questionCount durationSeconds correctMark incorrectMark unansweredMark
+    recallPercent understandingPercent applicationPercent
+    nodes { nodeCode type name summary questionCount parentCode position }
   }
 }`;
 
 export const SUBMIT_MOCK_EXAM_MUTATION = `mutation SubmitMockExam($attemptId: ID!, $answers: [MockExamAnswerInput!]!) {
   submitMockExam(attemptId: $attemptId, answers: $answers) {
-    attemptId score totalQuestions submittedAt timeSpentMs
+    attemptId score scoreValue correctCount incorrectCount unansweredCount totalQuestions submittedAt timeSpentMs
     questions { examQuestionId questionId selectedIndex isCorrect correctIndex explanation }
   }
 }`;

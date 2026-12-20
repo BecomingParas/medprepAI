@@ -142,6 +142,12 @@ model Question {
   sourceUrl         String?
   sourceYear        Int?
   sourceNotes       String?
+  sourceExam        String?
+  sourceSet         String?
+  sourceQuestionNumber String?
+  sourceOrigin      QuestionOrigin?
+  cognitiveLevel    CognitiveLevel?
+  reviewStatus      QuestionReviewStatus @default(DRAFT)
   createdAt         DateTime           @default(now()) @db.Timestamptz(3)
   chapterId         String             @db.Uuid
   isArchived        Boolean            @default(false)
@@ -149,10 +155,12 @@ model Question {
   bookmarks         Bookmark[]
   lessonQuestions   LessonQuestion[]
   mockExamQuestions MockExamQuestion[]
+  syllabusLinks     QuestionSyllabusNode[]
   chapterRecord     Chapter            @relation(fields: [chapterId], references: [id], onDelete: Restrict)
 
   @@index([chapterId, isArchived])
   @@index([isArchived, createdAt])
+  @@index([reviewStatus, cognitiveLevel, isArchived])
 }
 
 enum AttemptSource {
@@ -173,6 +181,8 @@ model Attempt {
   timeSpentMs        Int?
   questionSubject    String?
   questionChapter    String?
+  questionTopicCode  String?
+  questionCognitiveLevel CognitiveLevel?
   questionStem       String?
   studySessionId     String?           @db.Uuid
   mockExamAttemptId  String?           @db.Uuid
@@ -221,10 +231,20 @@ model MockExam {
   title           String             @db.VarChar(200)
   description     String?
   durationSeconds Int
+  blueprintId     String?            @db.Uuid
+  blueprintCodeSnapshot String?
+  syllabusRevisionCodeSnapshot String?
+  correctMarkSnapshot Decimal?       @db.Decimal(5, 2)
+  incorrectMarkSnapshot Decimal?     @db.Decimal(5, 2)
+  unansweredMarkSnapshot Decimal?   @db.Decimal(5, 2)
+  recallPercentSnapshot Int?
+  understandingPercentSnapshot Int?
+  applicationPercentSnapshot Int?
   isPublished     Boolean            @default(false)
   isGenerated     Boolean            @default(false)
   createdById     String?
   createdBy       User?              @relation("MockExamCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  blueprint       MecExamBlueprint?  @relation(fields: [blueprintId], references: [id], onDelete: SetNull)
   questions       MockExamQuestion[]
   attempts        MockExamAttempt[]
   createdAt       DateTime           @default(now()) @db.Timestamptz(3)
@@ -245,12 +265,17 @@ model MockExamQuestion {
   optionsSnapshot     Json
   correctIndex        Int
   explanationSnapshot String
+  syllabusNodeId      String?          @db.Uuid
+  syllabusNodeCodeSnapshot String?
+  cognitiveLevelSnapshot CognitiveLevel?
   exam                MockExam  @relation(fields: [examId], references: [id], onDelete: Cascade)
   question            Question? @relation(fields: [questionId], references: [id], onDelete: SetNull)
+  syllabusNode        MecSyllabusNode? @relation(fields: [syllabusNodeId], references: [id], onDelete: SetNull)
   answers             Attempt[]
 
   @@unique([examId, position])
   @@index([questionId])
+  @@index([syllabusNodeId])
 }
 
 model MockExamAttempt {
@@ -260,6 +285,9 @@ model MockExamAttempt {
   startedAt      DateTime  @default(now()) @db.Timestamptz(3)
   submittedAt    DateTime? @db.Timestamptz(3)
   score          Int?
+  scoreDecimal   Decimal?  @db.Decimal(8, 2)
+  incorrectCount Int?
+  unansweredCount Int?
   totalQuestions Int
   timeSpentMs    Int?
   exam           MockExam  @relation(fields: [examId], references: [id], onDelete: Restrict)
@@ -330,6 +358,132 @@ model EntranceSyllabusGroup {
   updatedAt   DateTime @updatedAt @db.Timestamptz(3)
 
   @@index([isPublished, position])
+}
+
+enum MecSyllabusRevisionStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum MecSyllabusNodeType {
+  GROUP
+  SUBJECT
+  UNIT
+  TOPIC
+  OBJECTIVE
+}
+
+enum CognitiveLevel {
+  RECALL
+  UNDERSTANDING
+  APPLICATION
+}
+
+enum QuestionReviewStatus {
+  DRAFT
+  IN_REVIEW
+  APPROVED
+  REJECTED
+}
+
+enum QuestionOrigin {
+  AUTHOR_CREATED
+  PAST_PAPER
+  RECALLED
+  TEXTBOOK
+  AI_GENERATED
+}
+
+model MecSyllabusRevision {
+  id              String                    @id @default(uuid()) @db.Uuid
+  code            String                    @unique @db.VarChar(80)
+  authority       String                    @db.VarChar(120)
+  title           String                    @db.VarChar(240)
+  revisionLabel   String                    @db.VarChar(160)
+  effectiveDate   DateTime                  @db.Date
+  sourceUrl       String?
+  sourceNotes     String?
+  status          MecSyllabusRevisionStatus @default(DRAFT)
+  publishedAt     DateTime?                 @db.Timestamptz(3)
+  nodes           MecSyllabusNode[]
+  blueprints      MecExamBlueprint[]
+  createdAt       DateTime                  @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime                  @updatedAt @db.Timestamptz(3)
+
+  @@index([status, effectiveDate])
+}
+
+model MecSyllabusNode {
+  id                   String                 @id @default(uuid()) @db.Uuid
+  revisionId           String                 @db.Uuid
+  parentId             String?                @db.Uuid
+  nodeCode             String                 @db.VarChar(180)
+  type                 MecSyllabusNodeType
+  name                 String                 @db.VarChar(220)
+  summary              String                 @default("")
+  questionCount        Int?
+  position             Int                    @default(0)
+  isPublished          Boolean                @default(false)
+  revision             MecSyllabusRevision    @relation(fields: [revisionId], references: [id], onDelete: Cascade)
+  parent               MecSyllabusNode?       @relation("MecSyllabusTree", fields: [parentId], references: [id], onDelete: Cascade)
+  children             MecSyllabusNode[]      @relation("MecSyllabusTree")
+  questionLinks        QuestionSyllabusNode[]
+  blueprintAllocations MecBlueprintAllocation[]
+  mockExamQuestions    MockExamQuestion[]
+  createdAt            DateTime               @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime               @updatedAt @db.Timestamptz(3)
+
+  @@unique([revisionId, nodeCode])
+  @@index([revisionId, parentId, position])
+  @@index([revisionId, type, isPublished])
+}
+
+model QuestionSyllabusNode {
+  questionId     String         @db.Uuid
+  syllabusNodeId String         @db.Uuid
+  isPrimary      Boolean        @default(false)
+  question       Question       @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  syllabusNode   MecSyllabusNode @relation(fields: [syllabusNodeId], references: [id], onDelete: Cascade)
+
+  @@id([questionId, syllabusNodeId])
+  @@index([syllabusNodeId, isPrimary])
+}
+
+model MecExamBlueprint {
+  id                    String                  @id @default(uuid()) @db.Uuid
+  revisionId            String                  @db.Uuid
+  code                  String                  @db.VarChar(100)
+  title                 String                  @db.VarChar(220)
+  groupNumber           Int
+  questionCount         Int
+  durationSeconds       Int
+  correctMark           Decimal                 @default(1) @db.Decimal(5, 2)
+  incorrectMark         Decimal                 @default(-0.25) @db.Decimal(5, 2)
+  unansweredMark        Decimal                 @default(0) @db.Decimal(5, 2)
+  recallPercent         Int                     @default(50)
+  understandingPercent  Int                     @default(30)
+  applicationPercent    Int                     @default(20)
+  isPublished           Boolean                 @default(false)
+  revision              MecSyllabusRevision     @relation(fields: [revisionId], references: [id], onDelete: Cascade)
+  allocations           MecBlueprintAllocation[]
+  mockExams             MockExam[]
+  createdAt             DateTime                @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime                @updatedAt @db.Timestamptz(3)
+
+  @@unique([revisionId, code])
+  @@index([revisionId, isPublished])
+}
+
+model MecBlueprintAllocation {
+  blueprintId  String           @db.Uuid
+  syllabusNodeId String         @db.Uuid
+  questionCount Int
+  blueprint    MecExamBlueprint @relation(fields: [blueprintId], references: [id], onDelete: Cascade)
+  syllabusNode MecSyllabusNode  @relation(fields: [syllabusNodeId], references: [id], onDelete: Cascade)
+
+  @@id([blueprintId, syllabusNodeId])
+  @@index([syllabusNodeId])
 }
 
 model Course {

@@ -469,15 +469,15 @@ async function readAdminAnalytics(
     >(Prisma.sql`
       SELECT exam."id" AS "examId", exam."title",
         COUNT(attempt."id")::int AS participants,
-        ROUND(AVG(attempt."score" * 100.0 / NULLIF(attempt."totalQuestions", 0))::numeric, 2)::float8 AS "averagePercentage",
-        ROUND(MAX(attempt."score" * 100.0 / NULLIF(attempt."totalQuestions", 0))::numeric, 2)::float8 AS "highestPercentage",
-        ROUND(MIN(attempt."score" * 100.0 / NULLIF(attempt."totalQuestions", 0))::numeric, 2)::float8 AS "lowestPercentage"
+        ROUND(AVG(COALESCE(attempt."scoreDecimal", attempt."score"::numeric) * 100.0 / NULLIF(attempt."totalQuestions", 0))::numeric, 2)::float8 AS "averagePercentage",
+        ROUND(MAX(COALESCE(attempt."scoreDecimal", attempt."score"::numeric) * 100.0 / NULLIF(attempt."totalQuestions", 0))::numeric, 2)::float8 AS "highestPercentage",
+        ROUND(MIN(COALESCE(attempt."scoreDecimal", attempt."score"::numeric) * 100.0 / NULLIF(attempt."totalQuestions", 0))::numeric, 2)::float8 AS "lowestPercentage"
       FROM "MockExam" exam
       JOIN "MockExamAttempt" attempt ON attempt."examId" = exam."id"
       WHERE attempt."submittedAt" >= ${window.start}
         AND attempt."submittedAt" < ${window.end}
         AND attempt."submittedAt" IS NOT NULL
-        AND attempt."score" IS NOT NULL
+        AND COALESCE(attempt."scoreDecimal", attempt."score"::numeric) IS NOT NULL
         AND attempt."totalQuestions" > 0
         ${examFilter}
         ${subjectExamFilter}
@@ -486,12 +486,12 @@ async function readAdminAnalytics(
       LIMIT 20
     `),
     prisma.$queryRaw<Array<{ average: number | null }>>(Prisma.sql`
-      SELECT ROUND(AVG("score" * 100.0 / NULLIF("totalQuestions", 0))::numeric, 2)::float8 AS average
+      SELECT ROUND(AVG(COALESCE("scoreDecimal", "score"::numeric) * 100.0 / NULLIF("totalQuestions", 0))::numeric, 2)::float8 AS average
       FROM "MockExamAttempt"
       WHERE "submittedAt" >= ${window.start}
         AND "submittedAt" < ${window.end}
         AND "submittedAt" IS NOT NULL
-        AND "score" IS NOT NULL
+        AND COALESCE("scoreDecimal", "score"::numeric) IS NOT NULL
         AND "totalQuestions" > 0
         ${examId ? Prisma.sql`AND "examId" = ${examId}::uuid` : Prisma.empty}
         ${subject
@@ -504,15 +504,15 @@ async function readAdminAnalytics(
           : Prisma.empty}
     `),
     prisma.$queryRaw<Array<{ bucket: number; count: number }>>(Prisma.sql`
-      SELECT LEAST(90, FLOOR(
-        ("score" * 100.0 / NULLIF("totalQuestions", 0)) / 10
-      ) * 10)::int AS bucket, COUNT(*)::int AS count
+      SELECT GREATEST(-10, LEAST(90, FLOOR(
+        (COALESCE("scoreDecimal", "score"::numeric) * 100.0 / NULLIF("totalQuestions", 0)) / 10
+      ) * 10))::int AS bucket, COUNT(*)::int AS count
       FROM "MockExamAttempt"
       WHERE "submittedAt" >= ${window.start}
         AND "submittedAt" < ${window.end}
         AND "submittedAt" IS NOT NULL
         AND "totalQuestions" > 0
-        AND "score" IS NOT NULL
+        AND COALESCE("scoreDecimal", "score"::numeric) IS NOT NULL
         ${examId ? Prisma.sql`AND "examId" = ${examId}::uuid` : Prisma.empty}
         ${subject
           ? Prisma.sql`AND EXISTS (
@@ -529,10 +529,10 @@ async function readAdminAnalytics(
 
   const totalExamAttempts = submittedExamAttempts;
   const distribution = new Map(scoreRows.map(({ bucket, count }) => [bucket, count]));
-  const scoreDistribution = Array.from({ length: 10 }, (_, index) => {
-    const lower = index * 10;
+  const scoreDistribution = Array.from({ length: 11 }, (_, index) => {
+    const lower = index * 10 - 10;
     return {
-      label: `${lower}-${lower + 10}%`,
+      label: lower < 0 ? '<0%' : `${lower}-${lower + 10}%`,
       count: distribution.get(lower) ?? 0,
     };
   });

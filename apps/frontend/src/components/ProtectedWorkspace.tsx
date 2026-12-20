@@ -39,7 +39,7 @@ export function ProtectedWorkspace({ children }: { children: ReactNode }) {
   }, [loading, requiresAuthentication, router, user]);
 
   if (requiresAuthentication && (loading || !user)) return <WorkspaceLoading />;
-  if (isPublicStudyPage && !user) {
+  if (pathname === '/lessons' || (isPublicStudyPage && !user)) {
     return <Suspense fallback={<WorkspaceLoading />}>{children}</Suspense>;
   }
 

@@ -1,12 +1,12 @@
 "use client";
 
-import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Archive, ArchiveRestore, Pencil, Plus, ShieldCheck, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { archiveQuestion, learningOptions, optionsOf, type Question } from '@/lib/learning';
+import { archiveQuestion, learningOptions, mecGroupISyllabusOptions, optionsOf, type Question } from '@/lib/learning';
 import { saveQuestion, deleteQuestion, saveChapter, deleteChapter, type QuestionInput, type ChapterInput } from '@/lib/admin.functions';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -18,12 +18,22 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
 
-const SUBJECTS = ['Physics', 'Chemistry', 'Biology'];
+const SUBJECTS = [
+  'Physics',
+  'Chemistry',
+  'Biology',
+  'Zoology',
+  'Botany',
+  'Mental Agility Test (MAT)',
+];
 
 const emptyQuestion = (): QuestionInput => ({
   subject: 'Biology', chapter: '', difficulty: 'medium', stem: '',
   options: ['', '', '', ''], correct_index: 0, explanation: '', visual_prompt: '',
   provenance: 'sample', source_title: null, source_url: null, source_year: null, source_notes: null,
+  source_exam: null, source_set: null, source_question_number: null,
+  source_origin: 'AUTHOR_CREATED', cognitive_level: null, review_status: 'DRAFT',
+  mec_topic_code: null,
 });
 
 function questionToInput(q: Question): QuestionInput {
@@ -32,16 +42,31 @@ function questionToInput(q: Question): QuestionInput {
     options: [...optionsOf(q), '', '', '', ''].slice(0, 4), correct_index: q.correct_index ?? 0,
     explanation: q.explanation ?? '', visual_prompt: '', provenance: q.provenance === 'verified' ? 'verified' : 'sample',
     source_title: q.source_title, source_url: q.source_url, source_year: q.source_year, source_notes: q.source_notes,
+    source_exam: q.source_exam, source_set: q.source_set,
+    source_question_number: q.source_question_number,
+    source_origin: q.source_origin, cognitive_level: q.cognitive_level,
+    review_status: q.review_status, mec_topic_code: q.mec_topic_code,
   };
 }
 
 export default function Admin() {
   const { data } = useSuspenseQuery(learningOptions());
+  const mecSyllabusQuery = useQuery(mecGroupISyllabusOptions());
   const qc = useQueryClient();
   const router = useRouter();
   const [subjectFilter, setSubjectFilter] = useState('all');
   const [editing, setEditing] = useState<QuestionInput | null>(null);
   const [editingChapter, setEditingChapter] = useState<ChapterInput | null>(null);
+  const subjectCode = editing?.subject
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+  const mecTopics = (mecSyllabusQuery.data?.nodes ?? []).filter(
+    (node) =>
+      node.type === 'UNIT' &&
+      subjectCode != null &&
+      node.parentCode?.endsWith(`/${subjectCode}`),
+  );
   useEffect(() => {
     if (!data.isAdmin) router.replace('/dashboard');
   }, [data.isAdmin, router]);
@@ -156,10 +181,15 @@ export default function Admin() {
                       {q.provenance === 'verified'
                         ? <Badge className="bg-bio text-bio-foreground">Verified{q.source_year ? ` · ${q.source_year}` : ''}</Badge>
                         : <Badge variant="outline" className="text-muted-foreground">Sample</Badge>}
+                      <Badge variant="outline">{q.review_status.replace('_', ' ')}</Badge>
+                      {q.cognitive_level && <Badge variant="outline">{q.cognitive_level.toLowerCase()}</Badge>}
                     </div>
                     <p className="mt-2 line-clamp-2 text-sm font-medium">{q.stem}</p>
                     {q.provenance === 'verified' && q.source_title && (
                       <p className="mt-1 text-xs text-muted-foreground">Source: {q.source_title}</p>
+                    )}
+                    {q.mec_topic_code && (
+                      <p className="mt-1 text-xs text-muted-foreground">MEC topic: {q.mec_topic_code}</p>
                     )}
                   </div>
                   <div className="flex shrink-0 gap-2">
@@ -262,6 +292,61 @@ export default function Admin() {
                   </Select>
                 </div>
               </div>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="q-cognitive-level">Cognitive level</Label>
+                  <Select
+                    value={editing.cognitive_level ?? 'unclassified'}
+                    onValueChange={(value) => setEditing({
+                      ...editing,
+                      cognitive_level: value === 'unclassified' ? null : value,
+                    })}
+                  >
+                    <SelectTrigger id="q-cognitive-level"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="unclassified">Not classified</SelectItem>
+                      <SelectItem value="RECALL">Recall</SelectItem>
+                      <SelectItem value="UNDERSTANDING">Understanding</SelectItem>
+                      <SelectItem value="APPLICATION">Application</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="q-review-status">Review status</Label>
+                  <Select
+                    value={editing.review_status}
+                    onValueChange={(value) => setEditing({ ...editing, review_status: value })}
+                  >
+                    <SelectTrigger id="q-review-status"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="DRAFT">Draft</SelectItem>
+                      <SelectItem value="IN_REVIEW">In review</SelectItem>
+                      <SelectItem value="APPROVED">Approved for blueprint exams</SelectItem>
+                      <SelectItem value="REJECTED">Rejected</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="q-mec-topic">MEC Group I topic</Label>
+                  <Select
+                    value={editing.mec_topic_code ?? 'unmapped'}
+                    onValueChange={(value) => setEditing({
+                      ...editing,
+                      mec_topic_code: value === 'unmapped' ? null : value,
+                    })}
+                  >
+                    <SelectTrigger id="q-mec-topic"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="unmapped">Unmapped</SelectItem>
+                      {mecTopics.map((topic) => (
+                        <SelectItem key={topic.nodeCode} value={topic.nodeCode}>
+                          {topic.parentCode?.split('/').pop()?.replace(/-/g, ' ')} · {topic.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
               <div className="space-y-1.5">
                 <Label htmlFor="q-stem">Question</Label>
                 <Textarea id="q-stem" rows={3} value={editing.stem} onChange={e => setEditing({ ...editing, stem: e.target.value })} required />
@@ -290,6 +375,28 @@ export default function Admin() {
                 <Textarea id="q-visual" rows={2} value={editing.visual_prompt} onChange={e => setEditing({ ...editing, visual_prompt: e.target.value })} placeholder="Defaults to the question text if left empty" />
               </div>
               <div className="rounded-lg border p-4">
+                <div className="mb-4 grid gap-3 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="q-source-origin">Question origin</Label>
+                    <Select
+                      value={editing.source_origin ?? 'unclassified'}
+                      onValueChange={(value) => setEditing({
+                        ...editing,
+                        source_origin: value === 'unclassified' ? null : value,
+                      })}
+                    >
+                      <SelectTrigger id="q-source-origin"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="unclassified">Unclassified</SelectItem>
+                        <SelectItem value="AUTHOR_CREATED">Author-created practice</SelectItem>
+                        <SelectItem value="PAST_PAPER">Past paper</SelectItem>
+                        <SelectItem value="RECALLED">Recalled / unverified</SelectItem>
+                        <SelectItem value="TEXTBOOK">Textbook</SelectItem>
+                        <SelectItem value="AI_GENERATED">AI-generated practice</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="q-provenance">Provenance</Label>
                   <Select value={editing.provenance} onValueChange={v => setEditing({ ...editing, provenance: v as 'sample' | 'verified' })}>
@@ -300,7 +407,9 @@ export default function Admin() {
                     </SelectContent>
                   </Select>
                 </div>
-                {editing.provenance === 'verified' && (
+                {(editing.provenance === 'verified' ||
+                  editing.source_origin === 'PAST_PAPER' ||
+                  editing.source_origin === 'RECALLED') && (
                   <div className="mt-4 grid gap-3 sm:grid-cols-2">
                     <div className="space-y-1.5">
                       <Label htmlFor="q-source-title">Source title *</Label>
@@ -313,6 +422,18 @@ export default function Admin() {
                     <div className="space-y-1.5">
                       <Label htmlFor="q-source-url">Source link</Label>
                       <Input id="q-source-url" type="url" value={editing.source_url ?? ''} onChange={e => setEditing({ ...editing, source_url: e.target.value })} />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="q-source-exam">Exam/source</Label>
+                      <Input id="q-source-exam" value={editing.source_exam ?? ''} onChange={e => setEditing({ ...editing, source_exam: e.target.value || null })} placeholder="e.g. MECEE-BL" />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="q-source-set">Paper / set</Label>
+                      <Input id="q-source-set" value={editing.source_set ?? ''} onChange={e => setEditing({ ...editing, source_set: e.target.value || null })} />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="q-source-question">Question number</Label>
+                      <Input id="q-source-question" value={editing.source_question_number ?? ''} onChange={e => setEditing({ ...editing, source_question_number: e.target.value || null })} />
                     </div>
                     <div className="space-y-1.5">
                       <Label htmlFor="q-source-notes">Checking notes</Label>

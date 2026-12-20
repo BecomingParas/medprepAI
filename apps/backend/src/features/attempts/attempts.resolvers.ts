@@ -37,7 +37,13 @@ async function recordAttempt(
   validateAnswer(input.selectedIndex, input.timeSpentMs);
   const question = await context.prisma.question.findUnique({
     where: { id: input.questionId },
-    include: { chapterRecord: true },
+    include: {
+      chapterRecord: true,
+      syllabusLinks: {
+        where: { isPrimary: true },
+        include: { syllabusNode: true },
+      },
+    },
   });
   if (!question || question.isArchived) {
     throw new GraphQLError('This question is no longer available.', {
@@ -60,6 +66,9 @@ async function recordAttempt(
       timeSpentMs: input.timeSpentMs ?? null,
       questionSubject: question.chapterRecord.subject,
       questionChapter: question.chapterRecord.name,
+      questionTopicCode:
+        question.syllabusLinks[0]?.syllabusNode.nodeCode ?? null,
+      questionCognitiveLevel: question.cognitiveLevel,
       questionStem: question.stem,
       studySessionId: activeSession?.id,
     },

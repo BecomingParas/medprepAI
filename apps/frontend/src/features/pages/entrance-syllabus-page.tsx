@@ -19,6 +19,7 @@ import {
   entranceSyllabusGroupsOptions,
   type EntranceSyllabusGroup,
 } from '@/lib/catalog';
+import { mecGroupISyllabusOptions } from '@/lib/learning';
 
 const syllabusPdf =
   'https://shisiradhikari.com.np/storage/uploads/library/files/syllabus_bachelor_program_revised__2026.pdf';
@@ -54,7 +55,9 @@ function toRoman(number: number) {
 
 export default function EntranceSyllabusPage() {
   const groupsQuery = useQuery(entranceSyllabusGroupsOptions());
+  const mecSyllabusQuery = useQuery(mecGroupISyllabusOptions());
   const groups = groupsQuery.data ?? [];
+  const mecSyllabus = mecSyllabusQuery.data ?? null;
 
   return (
     <div className="landing-page min-h-screen">
@@ -300,6 +303,48 @@ export default function EntranceSyllabusPage() {
             </p>
           </div>
 
+          {mecSyllabus && (
+            <section className="mb-8 rounded-2xl border border-[#00B7CD]/30 bg-card p-5 shadow-sm sm:p-7">
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#A62316] dark:text-[#FF9100]">
+                    Versioned official reference
+                  </p>
+                  <h3 className="mt-2 text-xl font-bold">
+                    {mecSyllabus.authority} · {mecSyllabus.revisionLabel}
+                  </h3>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    {mecSyllabus.title} · Effective {mecSyllabus.effectiveDate}
+                  </p>
+                </div>
+                <a
+                  href={syllabusPdf}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-2 text-sm font-semibold text-[#A62316] hover:underline dark:text-[#FF9100]"
+                >
+                  Source document <ExternalLink className="size-4" />
+                </a>
+              </div>
+              <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {[
+                  ['Exam length', `${mecSyllabus.questionCount} MCQs`],
+                  ['Duration', `${mecSyllabus.durationSeconds / 60} minutes`],
+                  ['Scoring', `+${mecSyllabus.correctMark} / ${mecSyllabus.incorrectMark} / ${mecSyllabus.unansweredMark}`],
+                  ['Cognitive preparation', `${mecSyllabus.recallPercent}:${mecSyllabus.understandingPercent}:${mecSyllabus.applicationPercent}`],
+                ].map(([label, value]) => (
+                  <div key={label} className="rounded-xl bg-muted/50 p-4">
+                    <p className="text-xs text-muted-foreground">{label}</p>
+                    <p className="mt-1 text-sm font-bold">{value}</p>
+                  </div>
+                ))}
+              </div>
+              <p className="mt-3 text-xs leading-5 text-muted-foreground">
+                The cognitive ratio is a preparation distribution, not a guarantee of the exact composition of an individual paper. The qualifying criterion is percentile-based, not a fixed raw-score percentage.
+              </p>
+            </section>
+          )}
+
           {groupsQuery.isSuccess && groups.length > 0 && (
             <div className="space-y-8">
               {groups.map((group: EntranceSyllabusGroup) => (
@@ -332,10 +377,62 @@ export default function EntranceSyllabusPage() {
                   </div>
 
                   <div className="rounded-2xl border border-border/70 bg-card p-2 shadow-sm sm:p-4">
-                    <EntranceSyllabusContent
-                      syllabus={group}
-                      headingId={`entrance-syllabus-heading-${group.groupNumber}`}
-                    />
+                    {group.groupNumber === 1 && mecSyllabus ? (
+                      <div className="p-3 sm:p-5">
+                        <div className="mb-5">
+                          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                            {mecSyllabus.revisionLabel} · {mecSyllabus.effectiveDate}
+                          </p>
+                          <h4 className="mt-1 text-lg font-bold">
+                            Group I · {mecSyllabus.questionCount}-question blueprint
+                          </h4>
+                        </div>
+                        <div className="grid gap-4 lg:grid-cols-2">
+                          {mecSyllabus.nodes
+                            .filter((node) => node.type === 'SUBJECT')
+                            .map((subject) => {
+                              const topics = mecSyllabus.nodes
+                                .filter((node) => node.parentCode === subject.nodeCode)
+                                .sort((left, right) => left.position - right.position);
+                              return (
+                                <article
+                                  key={subject.nodeCode}
+                                  className="overflow-hidden rounded-xl border"
+                                >
+                                  <div className="flex items-center justify-between gap-3 bg-muted/40 p-4">
+                                    <h5 className="font-semibold">{subject.name}</h5>
+                                    <span className="rounded-full bg-background px-3 py-1 text-xs font-bold">
+                                      {subject.questionCount} questions
+                                    </span>
+                                  </div>
+                                  <ul className="divide-y">
+                                    {topics.map((topic) => (
+                                      <li key={topic.nodeCode} className="p-4">
+                                        <div className="flex items-start justify-between gap-3">
+                                          <p className="text-sm font-medium">{topic.name}</p>
+                                          {topic.questionCount != null && (
+                                            <span className="shrink-0 text-xs font-semibold text-muted-foreground">
+                                              {topic.questionCount}
+                                            </span>
+                                          )}
+                                        </div>
+                                        <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                                          {topic.summary}
+                                        </p>
+                                      </li>
+                                    ))}
+                                  </ul>
+                                </article>
+                              );
+                            })}
+                        </div>
+                      </div>
+                    ) : (
+                      <EntranceSyllabusContent
+                        syllabus={group}
+                        headingId={`entrance-syllabus-heading-${group.groupNumber}`}
+                      />
+                    )}
                   </div>
                 </div>
               ))}

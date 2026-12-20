@@ -1188,6 +1188,19 @@
 			],
 			"isBackground": false,
 			"problemMatcher": []
+		},
+		{
+			"label": "Verify frozen Yarn workspace install",
+			"type": "shell",
+			"command": "yarn",
+			"args": [
+				"install",
+				"--frozen-lockfile",
+				"--ignore-scripts"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "test"
 		}
 	]
 }

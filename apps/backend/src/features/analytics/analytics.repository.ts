@@ -29,6 +29,8 @@ export async function readAnalytics(
     correctAnswers,
     subjectRows,
     chapterRows,
+    topicRows,
+    cognitiveRows,
     dailyRows,
     preference,
     bookmarks,
@@ -51,6 +53,16 @@ export async function readAnalytics(
         questionSubject: { not: null },
         questionChapter: { not: null },
       },
+      _count: { _all: true },
+    }),
+    client.attempt.groupBy({
+      by: ['questionTopicCode', 'isCorrect'],
+      where: { ...attemptWhere, questionTopicCode: { not: null } },
+      _count: { _all: true },
+    }),
+    client.attempt.groupBy({
+      by: ['questionCognitiveLevel', 'isCorrect'],
+      where: { ...attemptWhere, questionCognitiveLevel: { not: null } },
       _count: { _all: true },
     }),
     client.$queryRaw<
@@ -126,11 +138,17 @@ export async function readAnalytics(
       select: {
         id: true,
         score: true,
+        scoreDecimal: true,
         totalQuestions: true,
         startedAt: true,
         submittedAt: true,
         timeSpentMs: true,
-        exam: { select: { title: true } },
+        exam: {
+          select: {
+            title: true,
+            blueprintCodeSnapshot: true,
+          },
+        },
       },
     }),
   ]);
@@ -175,6 +193,48 @@ export async function readAnalytics(
     accuracy: Math.round((value.correct / value.attempts) * 100),
     mastered: value.attempts >= 3 && value.correct / value.attempts >= 0.8,
   }));
+  const topicAccuracyMap = new Map<
+    string,
+    { attempts: number; correct: number }
+  >();
+  for (const row of topicRows) {
+    const topicCode = row.questionTopicCode;
+    if (!topicCode) continue;
+    const summary = topicAccuracyMap.get(topicCode) ?? {
+      attempts: 0,
+      correct: 0,
+    };
+    summary.attempts += row._count._all;
+    summary.correct += row.isCorrect ? row._count._all : 0;
+    topicAccuracyMap.set(topicCode, summary);
+  }
+  const mecTopicAccuracy = [...topicAccuracyMap].map(([topicCode, summary]) => ({
+    topicCode,
+    ...summary,
+    accuracy: Math.round((summary.correct / summary.attempts) * 100),
+  }));
+  const cognitiveAccuracyMap = new Map<
+    string,
+    { attempts: number; correct: number }
+  >();
+  for (const row of cognitiveRows) {
+    const level = row.questionCognitiveLevel;
+    if (!level) continue;
+    const summary = cognitiveAccuracyMap.get(level) ?? {
+      attempts: 0,
+      correct: 0,
+    };
+    summary.attempts += row._count._all;
+    summary.correct += row.isCorrect ? row._count._all : 0;
+    cognitiveAccuracyMap.set(level, summary);
+  }
+  const cognitiveLevelAccuracy = [...cognitiveAccuracyMap].map(
+    ([level, summary]) => ({
+      level,
+      ...summary,
+      accuracy: Math.round((summary.correct / summary.attempts) * 100),
+    }),
+  );
   const today = new Intl.DateTimeFormat('en-CA', {
     timeZone,
     year: 'numeric',
@@ -223,6 +283,8 @@ export async function readAnalytics(
       : null,
     subjectAccuracy,
     chapterAccuracy,
+    mecTopicAccuracy,
+    cognitiveLevelAccuracy,
     chaptersMastered: chapterAccuracy.filter((chapter) => chapter.mastered)
       .length,
     dailyQuestionGoal: preference?.dailyQuestionGoal ?? 20,
@@ -241,6 +303,8 @@ export async function readAnalytics(
       id: exam.id,
       title: exam.exam.title,
       score: exam.score,
+      scoreValue: exam.scoreDecimal?.toNumber() ?? exam.score ?? 0,
+      blueprintCode: exam.exam.blueprintCodeSnapshot,
       totalQuestions: exam.totalQuestions,
       startedAt: exam.startedAt.toISOString(),
       submittedAt: exam.submittedAt?.toISOString() ?? null,

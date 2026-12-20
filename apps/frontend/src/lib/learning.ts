@@ -11,7 +11,9 @@ import {
   TOUCH_STUDY_SESSION_MUTATION,
   END_STUDY_SESSION_MUTATION,
   START_MOCK_EXAM_MUTATION,
+  START_MEC_GROUP_I_MOCK_EXAM_MUTATION,
   SUBMIT_MOCK_EXAM_MUTATION,
+  MEC_GROUP_I_SYLLABUS_QUERY,
   QUESTION_FEEDBACK_QUERY,
   ATTEMPT_HISTORY_QUERY,
 } from '@sass-project/contracts';
@@ -33,6 +35,13 @@ type LearningQuestion = {
   source_url: string | null;
   source_year: number | null;
   source_notes: string | null;
+  source_exam: string | null;
+  source_set: string | null;
+  source_question_number: string | null;
+  source_origin: string | null;
+  cognitive_level: string | null;
+  review_status: string;
+  mec_topic_code: string | null;
 };
 
 export type LearningData = {
@@ -79,6 +88,45 @@ export function optionsOf(question: Question): string[] {
   return question.options;
 }
 
+export type MecGroupISyllabus = {
+  revisionCode: string;
+  authority: string;
+  title: string;
+  revisionLabel: string;
+  effectiveDate: string;
+  questionCount: number;
+  durationSeconds: number;
+  correctMark: number;
+  incorrectMark: number;
+  unansweredMark: number;
+  recallPercent: number;
+  understandingPercent: number;
+  applicationPercent: number;
+  nodes: {
+    nodeCode: string;
+    type: string;
+    name: string;
+    summary: string;
+    questionCount: number | null;
+    parentCode: string | null;
+    position: number;
+  }[];
+};
+
+export async function readMecGroupISyllabus(): Promise<MecGroupISyllabus | null> {
+  const result = await graphqlRequest<{
+    mecGroupISyllabus: MecGroupISyllabus | null;
+  }>(MEC_GROUP_I_SYLLABUS_QUERY);
+  return result.mecGroupISyllabus;
+}
+
+export const mecGroupISyllabusOptions = () =>
+  queryOptions({
+    queryKey: ['mec-group-i-syllabus'],
+    queryFn: readMecGroupISyllabus,
+    staleTime: 60_000,
+  });
+
 export type DashboardAnalytics = {
   totalQuestionsAttempted: number;
   correctAnswers: number;
@@ -91,6 +139,18 @@ export type DashboardAnalytics = {
     correct: number;
     accuracy: number;
     mastered: boolean;
+  }[];
+  mecTopicAccuracy: {
+    topicCode: string;
+    attempts: number;
+    correct: number;
+    accuracy: number;
+  }[];
+  cognitiveLevelAccuracy: {
+    level: string;
+    attempts: number;
+    correct: number;
+    accuracy: number;
   }[];
   chaptersMastered: number;
   dailyQuestionGoal: number;
@@ -114,6 +174,8 @@ export type DashboardAnalytics = {
     id: string;
     title: string;
     score: number | null;
+    scoreValue: number;
+    blueprintCode: string | null;
     totalQuestions: number;
     startedAt: string;
     submittedAt: string | null;
@@ -228,6 +290,14 @@ export type StartedMockExam = {
   title: string;
   durationSeconds: number;
   startedAt: string;
+  blueprintCode: string | null;
+  syllabusRevisionCode: string | null;
+  correctMark: number | null;
+  incorrectMark: number | null;
+  unansweredMark: number | null;
+  recallPercent: number | null;
+  understandingPercent: number | null;
+  applicationPercent: number | null;
   questions: {
     id: string;
     questionId: string | null;
@@ -241,6 +311,10 @@ export type StartedMockExam = {
 export type MockExamResult = {
   attemptId: string;
   score: number;
+  scoreValue: number;
+  correctCount: number;
+  incorrectCount: number;
+  unansweredCount: number;
   totalQuestions: number;
   submittedAt: string;
   timeSpentMs: number | null;
@@ -262,6 +336,13 @@ export async function startMockExam(
     { questionCount },
   );
   return result.startMockExam;
+}
+
+export async function startMecGroupIMockExam(): Promise<StartedMockExam> {
+  const result = await graphqlRequest<{
+    startMecGroupIMockExam: StartedMockExam;
+  }>(START_MEC_GROUP_I_MOCK_EXAM_MUTATION);
+  return result.startMecGroupIMockExam;
 }
 
 export async function submitMockExam(

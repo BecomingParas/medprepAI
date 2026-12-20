@@ -1,6 +1,11 @@
 import { GraphQLError } from 'graphql';
 import { Prisma } from '@sass-project/database';
 import { requireUser, type LearningContext } from '../../learning.resolvers.js';
+import {
+  calculateMecScore,
+  selectMecBlueprintQuestions,
+  type MecCognitivePercentages,
+} from './mec-blueprint.js';
 
 type MockExamAnswerInput = {
   examQuestionId: string;
@@ -30,6 +35,10 @@ function resultFrom(
   examAttempt: {
     id: string;
     score: number | null;
+    scoreDecimal?: { toNumber(): number } | null;
+    correctCount?: number | null;
+    incorrectCount?: number | null;
+    unansweredCount?: number | null;
     totalQuestions: number;
     submittedAt: Date | null;
     timeSpentMs: number | null;
@@ -40,6 +49,9 @@ function resultFrom(
         correctIndex: number;
         explanationSnapshot: string;
       }>;
+      correctMarkSnapshot?: Prisma.Decimal | null;
+      incorrectMarkSnapshot?: Prisma.Decimal | null;
+      unansweredMarkSnapshot?: Prisma.Decimal | null;
     };
   },
   answers: Array<{
@@ -59,6 +71,15 @@ function resultFrom(
   const score =
     examAttempt.score ??
     answers.filter((answer) => answer.isCorrect).length;
+  const correctCount =
+    examAttempt.correctCount ??
+    answers.filter((answer) => answer.isCorrect).length;
+  const incorrectCount =
+    examAttempt.incorrectCount ??
+    answers.filter((answer) => !answer.isCorrect).length;
+  const unansweredCount =
+    examAttempt.unansweredCount ??
+    Math.max(0, examAttempt.totalQuestions - correctCount - incorrectCount);
   if (!examAttempt.submittedAt) {
     throw new GraphQLError('The mock exam has not been submitted.', {
       extensions: { code: 'BAD_USER_INPUT' },
@@ -68,6 +89,10 @@ function resultFrom(
   return {
     attemptId: examAttempt.id,
     score,
+    scoreValue: examAttempt.scoreDecimal?.toNumber() ?? score,
+    correctCount,
+    incorrectCount,
+    unansweredCount,
     totalQuestions: examAttempt.totalQuestions,
     submittedAt: examAttempt.submittedAt.toISOString(),
     timeSpentMs: examAttempt.timeSpentMs,
@@ -180,6 +205,212 @@ export const examinationResolvers = {
         })),
       };
     },
+    startMecGroupIMockExam: async (
+      _parent: unknown,
+      _args: Record<string, never>,
+      context: LearningContext,
+    ) => {
+      const user = requireUser(context.user);
+      const blueprint = await context.prisma.mecExamBlueprint.findFirst({
+        where: {
+          code: 'GROUP-I-FULL',
+          groupNumber: 1,
+          isPublished: true,
+          revision: { status: 'PUBLISHED' },
+        },
+        include: {
+          revision: true,
+          allocations: {
+            include: { syllabusNode: true },
+            orderBy: { syllabusNode: { position: 'asc' } },
+          },
+        },
+      });
+      if (!blueprint) {
+        throw new GraphQLError('The MEC Group I exam blueprint is not available.', {
+          extensions: { code: 'NOT_FOUND' },
+        });
+      }
+
+      const allocationTotal = blueprint.allocations.reduce(
+        (total, allocation) => total + allocation.questionCount,
+        0,
+      );
+      if (
+        allocationTotal !== blueprint.questionCount ||
+        blueprint.recallPercent +
+          blueprint.understandingPercent +
+          blueprint.applicationPercent !==
+          100
+      ) {
+        throw new GraphQLError('The MEC Group I exam blueprint is invalid.', {
+          extensions: { code: 'INTERNAL_SERVER_ERROR' },
+        });
+      }
+
+      const allocationIds = blueprint.allocations.map(
+        ({ syllabusNodeId }) => syllabusNodeId,
+      );
+      const candidates = await context.prisma.question.findMany({
+        where: {
+          isArchived: false,
+          reviewStatus: 'APPROVED',
+          cognitiveLevel: { not: null },
+          syllabusLinks: {
+            some: {
+              isPrimary: true,
+              syllabusNodeId: { in: allocationIds },
+            },
+          },
+        },
+        select: {
+          id: true,
+          stem: true,
+          options: true,
+          correctIndex: true,
+          explanation: true,
+          cognitiveLevel: true,
+          chapterRecord: true,
+          syllabusLinks: {
+            where: {
+              isPrimary: true,
+              syllabusNodeId: { in: allocationIds },
+            },
+            select: { syllabusNodeId: true, syllabusNode: { select: { nodeCode: true } } },
+          },
+        },
+      });
+
+      const eligibleQuestions = candidates.flatMap((question) => {
+        const primaryLink = question.syllabusLinks[0];
+        const options = answerOptions(question.options);
+        const subjectCode = question.chapterRecord.subject
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-|-$/g, '');
+        if (
+          !primaryLink ||
+          !primaryLink.syllabusNode.nodeCode.startsWith(`group-1/${subjectCode}/`) ||
+          options.length !== 4 ||
+          question.correctIndex < 0 ||
+          question.correctIndex > 3 ||
+          !question.cognitiveLevel
+        ) {
+          return [];
+        }
+        return [
+          {
+            id: question.id,
+            syllabusNodeId: primaryLink.syllabusNodeId,
+            cognitiveLevel: question.cognitiveLevel,
+          },
+        ];
+      });
+
+      let selected;
+      try {
+        selected = selectMecBlueprintQuestions(
+          blueprint.allocations.map((allocation) => ({
+            syllabusNodeId: allocation.syllabusNodeId,
+            questionCount: allocation.questionCount,
+          })),
+          eligibleQuestions,
+          {
+            RECALL: blueprint.recallPercent,
+            UNDERSTANDING: blueprint.understandingPercent,
+            APPLICATION: blueprint.applicationPercent,
+          } satisfies MecCognitivePercentages,
+        );
+      } catch (error) {
+        if (error instanceof Error) badInput(error.message);
+        throw error;
+      }
+
+      const candidateById = new Map(
+        candidates.map((question) => [question.id, question]),
+      );
+      const created = await context.prisma.$transaction(async (transaction) => {
+        const exam = await transaction.mockExam.create({
+          data: {
+            title: blueprint.title,
+            description: `${blueprint.revision.revisionLabel} · Group I blueprint`,
+            durationSeconds: blueprint.durationSeconds,
+            blueprintId: blueprint.id,
+            blueprintCodeSnapshot: blueprint.code,
+            syllabusRevisionCodeSnapshot: blueprint.revision.code,
+            correctMarkSnapshot: blueprint.correctMark,
+            incorrectMarkSnapshot: blueprint.incorrectMark,
+            unansweredMarkSnapshot: blueprint.unansweredMark,
+            recallPercentSnapshot: blueprint.recallPercent,
+            understandingPercentSnapshot: blueprint.understandingPercent,
+            applicationPercentSnapshot: blueprint.applicationPercent,
+            isGenerated: true,
+            createdById: user.id,
+            questions: {
+              create: selected.map((selection, position) => {
+                const question = candidateById.get(selection.id);
+                const allocation = blueprint.allocations.find(
+                  ({ syllabusNodeId }) =>
+                    syllabusNodeId === selection.syllabusNodeId,
+                );
+                if (!question || !allocation) {
+                  throw new GraphQLError(
+                    'The eligible question bank changed. Start another exam.',
+                    { extensions: { code: 'CONFLICT' } },
+                  );
+                }
+                return {
+                  questionId: question.id,
+                  position,
+                  subjectSnapshot: question.chapterRecord.subject,
+                  chapterSnapshot: question.chapterRecord.name,
+                  stemSnapshot: question.stem,
+                  optionsSnapshot: answerOptions(question.options),
+                  correctIndex: question.correctIndex,
+                  explanationSnapshot: question.explanation,
+                  syllabusNodeId: allocation.syllabusNodeId,
+                  syllabusNodeCodeSnapshot: allocation.syllabusNode.nodeCode,
+                  cognitiveLevelSnapshot: selection.cognitiveLevel,
+                };
+              }),
+            },
+          },
+          include: { questions: { orderBy: { position: 'asc' } } },
+        });
+        const attempt = await transaction.mockExamAttempt.create({
+          data: {
+            examId: exam.id,
+            userId: user.id,
+            totalQuestions: exam.questions.length,
+          },
+        });
+        return { exam, attempt };
+      });
+
+      return {
+        attemptId: created.attempt.id,
+        examId: created.exam.id,
+        title: created.exam.title,
+        durationSeconds: created.exam.durationSeconds,
+        startedAt: created.attempt.startedAt.toISOString(),
+        blueprintCode: blueprint.code,
+        syllabusRevisionCode: blueprint.revision.code,
+        correctMark: Number(blueprint.correctMark),
+        incorrectMark: Number(blueprint.incorrectMark),
+        unansweredMark: Number(blueprint.unansweredMark),
+        recallPercent: blueprint.recallPercent,
+        understandingPercent: blueprint.understandingPercent,
+        applicationPercent: blueprint.applicationPercent,
+        questions: created.exam.questions.map((question) => ({
+          id: question.id,
+          questionId: question.questionId,
+          subject: question.subjectSnapshot,
+          chapter: question.chapterSnapshot,
+          stem: question.stemSnapshot,
+          options: answerOptions(question.optionsSnapshot),
+        })),
+      };
+    },
     submitMockExam: async (
       _parent: unknown,
       {
@@ -222,6 +453,10 @@ export const examinationResolvers = {
           where: { id: examAttempt.id, userId: user.id, submittedAt: null },
           data: {
             score: 0,
+            scoreDecimal: new Prisma.Decimal(0),
+            correctCount: 0,
+            incorrectCount: 0,
+            unansweredCount: examAttempt.totalQuestions,
             submittedAt,
             timeSpentMs: examAttempt.exam.durationSeconds * 1000,
           },
@@ -282,10 +517,24 @@ export const examinationResolvers = {
           isCorrect: answer.selectedIndex === question.correctIndex,
           questionSubject: question.subjectSnapshot,
           questionChapter: question.chapterSnapshot,
+          questionTopicCode: question.syllabusNodeCodeSnapshot,
+          questionCognitiveLevel: question.cognitiveLevelSnapshot,
           questionStem: question.stemSnapshot,
         };
       });
-      const score = answerRows.filter((answer) => answer.isCorrect).length;
+      const correctCount = answerRows.filter((answer) => answer.isCorrect).length;
+      const incorrectCount = answerRows.length - correctCount;
+      const unansweredCount = examAttempt.totalQuestions - answerRows.length;
+      const scoreValue = calculateMecScore(
+        correctCount,
+        incorrectCount,
+        unansweredCount,
+        {
+          correct: Number(examAttempt.exam.correctMarkSnapshot ?? 1),
+          incorrect: Number(examAttempt.exam.incorrectMarkSnapshot ?? 0),
+          unanswered: Number(examAttempt.exam.unansweredMarkSnapshot ?? 0),
+        },
+      );
       const elapsed = Math.max(
         0,
         submittedAt.getTime() - examAttempt.startedAt.getTime(),
@@ -303,7 +552,15 @@ export const examinationResolvers = {
       await context.prisma.$transaction(async (tx) => {
         const updated = await tx.mockExamAttempt.updateMany({
           where: { id: examAttempt.id, userId: user.id, submittedAt: null },
-          data: { score, submittedAt, timeSpentMs },
+          data: {
+            score: correctCount,
+            scoreDecimal: new Prisma.Decimal(scoreValue.toFixed(2)),
+            correctCount,
+            incorrectCount,
+            unansweredCount,
+            submittedAt,
+            timeSpentMs,
+          },
         });
         if (updated.count !== 1) {
           throw new GraphQLError('This mock exam has already been submitted.', {
@@ -322,6 +579,8 @@ export const examinationResolvers = {
               source: 'MOCK_EXAM',
               questionSubject: answer.questionSubject,
               questionChapter: answer.questionChapter,
+              questionTopicCode: answer.questionTopicCode,
+              questionCognitiveLevel: answer.questionCognitiveLevel,
               questionStem: answer.questionStem,
               studySessionId: activeSession?.id,
             })),

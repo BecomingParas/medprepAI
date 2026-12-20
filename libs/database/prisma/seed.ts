@@ -1,6 +1,8 @@
 import { seedCourses } from './seeds/courses.seed';
 import { seedCatalog } from './seeds/catalog.seed';
 import { seedEntranceSyllabus } from './seeds/entrance-syllabus.seed';
+import { seedMecSyllabus } from './seeds/mec-syllabus.seed';
+import { seedPhysicsLearning } from './seeds/physics-learning.seed';
 
 async function main() {
   console.log('🌱 Starting database seeding...');
@@ -9,6 +11,8 @@ async function main() {
   try {
     await seedCatalog();
     await seedEntranceSyllabus();
+    await seedMecSyllabus();
+    await seedPhysicsLearning();
     await seedCourses();
 
     console.log('');

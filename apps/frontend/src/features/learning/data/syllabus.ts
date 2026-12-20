@@ -36,11 +36,32 @@ export const learningSyllabus: LearningSyllabusSubject[] = [
             description: 'Describe motion using position, velocity and acceleration.',
           },
           {
+            id: 'PHYSICS_MECHANICS_FREE_FALL',
+            name: 'Freely Falling Bodies',
+            chapter: 'Motion of a Freely Falling Body',
+            description:
+              'Apply the equations of motion to bodies moving under gravity.',
+          },
+          {
+            id: 'PHYSICS_MECHANICS_PROJECTILE',
+            name: 'Projectile Motion',
+            chapter: 'Projectile Motion',
+            description:
+              'Resolve motion into horizontal and vertical components.',
+          },
+          {
             id: 'PHYSICS_MECHANICS_NEWTONS_LAWS',
             name: "Newton's Laws",
             chapter: "Newton's Laws",
             questionChapterAliases: ["Newton's second law", 'Newton’s second law'],
             description: 'Explain how forces influence the motion of objects.',
+          },
+          {
+            id: 'PHYSICS_MECHANICS_SOLID_FRICTION',
+            name: 'Solid Friction',
+            chapter: 'Solid Friction',
+            description:
+              'Understand limiting friction, coefficients and inclined-plane motion.',
           },
           {
             id: 'PHYSICS_MECHANICS_WORK_ENERGY',
@@ -122,4 +143,7 @@ export const learningSyllabus: LearningSyllabusSubject[] = [
   },
 ];
 
-export const defaultTopic = learningSyllabus[0].sections[0].topics[1];
+export const defaultTopic =
+  learningSyllabus[0].sections[0].topics.find(
+    (topic) => topic.id === 'PHYSICS_MECHANICS_NEWTONS_LAWS',
+  ) ?? learningSyllabus[0].sections[0].topics[0];

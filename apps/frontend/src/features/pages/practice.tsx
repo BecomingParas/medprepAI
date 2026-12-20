@@ -40,8 +40,12 @@ export default function Practice() {
     subject: searchParams.get("subject") ?? undefined,
   };
   const queryClient = useQueryClient();
+  const practiceSubjects = [
+    "All",
+    ...new Set(data.questions.map((question) => question.subject).sort()),
+  ];
   const [subject, setSubject] = useState(
-    search.subject && ["Physics", "Chemistry", "Biology"].includes(search.subject)
+    search.subject && practiceSubjects.includes(search.subject)
       ? search.subject
       : "All",
   );
@@ -213,7 +217,7 @@ export default function Practice() {
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {["All", "Biology", "Physics", "Chemistry"].map((value) => (
+            {practiceSubjects.map((value) => (
               <SelectItem key={value} value={value}>
                 {value === "All" ? "All subjects" : value}
               </SelectItem>
@@ -303,9 +307,11 @@ export default function Practice() {
             </div>
             <p className="mt-3 text-[10px] uppercase text-muted-foreground">
               {question.difficulty} ·{" "}
-              {question.provenance === "verified"
-                ? `Verified source · ${question.source_year}`
-                : "Sample question"}{" "}
+              {question.source_origin === "AI_GENERATED"
+                ? "AI-generated practice · not a past paper"
+                : question.provenance === "verified"
+                  ? `Verified source · ${question.source_year}`
+                  : "Sample question"}{" "}
               · {index + 1} / {list.length}
             </p>
             <h2 className="mt-5 text-xl font-bold leading-relaxed">

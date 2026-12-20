@@ -16,6 +16,11 @@
       "import": "./src/lib/entrance-syllabus-data.ts",
       "default": "./src/lib/entrance-syllabus-data.ts"
     },
+    "./mec-syllabus-data": {
+      "types": "./src/lib/mec-syllabus-data.ts",
+      "import": "./src/lib/mec-syllabus-data.ts",
+      "default": "./src/lib/mec-syllabus-data.ts"
+    },
     "./course-catalog-data": {
       "types": "./src/lib/course-catalog-data.ts",
       "import": "./src/lib/course-catalog-data.ts",

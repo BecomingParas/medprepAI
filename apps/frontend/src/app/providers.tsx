@@ -15,6 +15,7 @@ export function AppProviders({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { user } = useAuth();
   const showSiteChrome =
+    pathname === '/lessons' ||
     !isLearningWorkspaceRoute(pathname) ||
     (isPublicStudyRoute(pathname) && !user);
 

@@ -11,9 +11,11 @@ import type { LearningSubject, LearningTopic } from '../data/syllabus';
 export function TopicTutor({
   subject,
   topic,
+  simulationContext,
 }: {
   subject: LearningSubject;
   topic: LearningTopic;
+  simulationContext?: string;
 }) {
   const [question, setQuestion] = useState('');
   const [messages, setMessages] = useState<TutorMessage[]>([]);
@@ -24,11 +26,14 @@ export function TopicTutor({
     const text = question.trim();
     if (!text || busy) return;
 
+    const context = simulationContext?.trim()
+      ? `\nDeterministic simulation context (use these calculated results rather than recalculating):\n${simulationContext}`
+      : '';
     const conversation = [
       ...messages,
       {
         role: 'user' as const,
-        content: `I'm studying syllabus topic ${topic.id} (${subject} / ${topic.name}). Please answer at an entrance-exam level. ${text}`,
+        content: `I'm studying syllabus topic ${topic.id} (${subject} / ${topic.name}). Please answer at an entrance-exam level.${context}\n\nStudent question: ${text}`,
       },
     ];
     setMessages(conversation);

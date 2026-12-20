@@ -56,7 +56,12 @@ export default function Dashboard() {
 
   const subjects: SubjectSummary[] = useMemo(
     () =>
-      ['Physics', 'Chemistry', 'Biology'].map((subject) => {
+      [...new Set([
+        'Physics',
+        'Chemistry',
+        'Biology',
+        ...analytics.subjectAccuracy.map((entry) => entry.name),
+      ])].map((subject) => {
         const summary = analytics.subjectAccuracy.find(
           (entry) => entry.name === subject,
         );
@@ -261,7 +266,9 @@ export default function Dashboard() {
                     </time>
                   </div>
                   <span className="shrink-0 text-sm font-semibold">
-                    {exam.score ?? 0}/{exam.totalQuestions}
+                    {exam.blueprintCode
+                      ? `${exam.scoreValue.toFixed(2)} marks`
+                      : `${exam.score ?? 0}/${exam.totalQuestions}`}
                   </span>
                 </li>
               ))}

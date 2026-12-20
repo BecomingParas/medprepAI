@@ -36,6 +36,13 @@ type QuestionInput = {
   source_url?: string | null;
   source_year?: number | null;
   source_notes?: string | null;
+  source_exam?: string | null;
+  source_set?: string | null;
+  source_question_number?: string | null;
+  source_origin?: string | null;
+  cognitive_level?: string | null;
+  review_status?: string | null;
+  mec_topic_code?: string | null;
 };
 
 type ChapterInput = {
@@ -92,6 +99,28 @@ const syllabusColors = [
   'slate',
 ] as const;
 type SyllabusColor = (typeof syllabusColors)[number];
+const cognitiveLevels = ['RECALL', 'UNDERSTANDING', 'APPLICATION'] as const;
+const questionReviewStatuses = [
+  'DRAFT',
+  'IN_REVIEW',
+  'APPROVED',
+  'REJECTED',
+] as const;
+const questionOrigins = [
+  'AUTHOR_CREATED',
+  'PAST_PAPER',
+  'RECALLED',
+  'TEXTBOOK',
+  'AI_GENERATED',
+] as const;
+const questionBankSubjects = [
+  'Physics',
+  'Chemistry',
+  'Biology',
+  'Zoology',
+  'Botany',
+  'Mental Agility Test (MAT)',
+] as const;
 
 function isCatalogProgramCategory(
   value: string,
@@ -132,8 +161,8 @@ export function requireAdmin(user: LearningUser | null): LearningUser {
 }
 
 function validateQuestion(input: QuestionInput): void {
-  if (!['Physics', 'Chemistry', 'Biology'].includes(input.subject)) {
-    throw new GraphQLError('Subject must be Physics, Chemistry or Biology.', {
+  if (!questionBankSubjects.includes(input.subject as (typeof questionBankSubjects)[number])) {
+    throw new GraphQLError('Choose a supported entrance-exam subject.', {
       extensions: { code: 'BAD_USER_INPUT' },
     });
   }
@@ -179,6 +208,37 @@ function validateQuestion(input: QuestionInput): void {
       extensions: { code: 'BAD_USER_INPUT' },
     });
   }
+  if (
+    input.cognitive_level != null &&
+    !cognitiveLevels.includes(input.cognitive_level as (typeof cognitiveLevels)[number])
+  ) {
+    throw new GraphQLError('Question cognitive level is invalid.', {
+      extensions: { code: 'BAD_USER_INPUT' },
+    });
+  }
+  if (
+    input.review_status != null &&
+    !questionReviewStatuses.includes(
+      input.review_status as (typeof questionReviewStatuses)[number],
+    )
+  ) {
+    throw new GraphQLError('Question review status is invalid.', {
+      extensions: { code: 'BAD_USER_INPUT' },
+    });
+  }
+  if (
+    input.source_origin != null &&
+    !questionOrigins.includes(input.source_origin as (typeof questionOrigins)[number])
+  ) {
+    throw new GraphQLError('Question source origin is invalid.', {
+      extensions: { code: 'BAD_USER_INPUT' },
+    });
+  }
+  if (input.source_origin === 'AI_GENERATED' && input.provenance === 'verified') {
+    throw new GraphQLError('AI-generated practice cannot be marked as a verified past paper.', {
+      extensions: { code: 'BAD_USER_INPUT' },
+    });
+  }
 }
 
 function questionData(
@@ -198,12 +258,22 @@ function questionData(
     sourceUrl: input.source_url?.trim() || null,
     sourceYear: input.source_year ?? null,
     sourceNotes: input.source_notes?.trim() || null,
+    sourceExam: input.source_exam?.trim() || null,
+    sourceSet: input.source_set?.trim() || null,
+    sourceQuestionNumber: input.source_question_number?.trim() || null,
+    sourceOrigin:
+      (input.source_origin as (typeof questionOrigins)[number] | undefined) ?? null,
+    cognitiveLevel:
+      (input.cognitive_level as (typeof cognitiveLevels)[number] | undefined) ?? null,
+    reviewStatus:
+      (input.review_status as (typeof questionReviewStatuses)[number] | undefined) ??
+      'DRAFT',
   };
 }
 
 function validateChapter(input: ChapterInput): void {
   if (
-    !['Physics', 'Chemistry', 'Biology'].includes(input.subject) ||
+    !questionBankSubjects.includes(input.subject as (typeof questionBankSubjects)[number]) ||
     !input.name.trim()
   ) {
     throw new GraphQLError('A valid subject and chapter name are required.', {
@@ -559,7 +629,13 @@ export const learningResolvers = {
         await Promise.all([
           prisma.question.findMany({
             where: isAdmin ? {} : { isArchived: false },
-            include: { chapterRecord: true },
+            include: {
+              chapterRecord: true,
+              syllabusLinks: {
+                where: { isPrimary: true },
+                include: { syllabusNode: true },
+              },
+            },
             orderBy: { createdAt: 'asc' },
             take: 1000,
           }),
@@ -649,6 +725,56 @@ export const learningResolvers = {
         orderBy: [{ position: 'asc' }, { groupNumber: 'asc' }],
       });
     },
+    mecGroupISyllabus: async (
+      _parent: unknown,
+      _args: Record<string, never>,
+      { prisma }: LearningContext,
+    ) => {
+      const revision = await prisma.mecSyllabusRevision.findFirst({
+        where: {
+          code: 'MEC-BL-2026-04-28-THIRD',
+          status: 'PUBLISHED',
+        },
+        include: {
+          nodes: {
+            where: { isPublished: true },
+            include: { parent: { select: { nodeCode: true } } },
+            orderBy: [{ position: 'asc' }, { nodeCode: 'asc' }],
+          },
+          blueprints: {
+            where: { isPublished: true },
+            orderBy: { createdAt: 'desc' },
+            take: 1,
+          },
+        },
+      });
+      const blueprint = revision?.blueprints[0];
+      if (!revision || !blueprint) return null;
+      return {
+        revisionCode: revision.code,
+        authority: revision.authority,
+        title: revision.title,
+        revisionLabel: revision.revisionLabel,
+        effectiveDate: revision.effectiveDate.toISOString().slice(0, 10),
+        questionCount: blueprint.questionCount,
+        durationSeconds: blueprint.durationSeconds,
+        correctMark: Number(blueprint.correctMark),
+        incorrectMark: Number(blueprint.incorrectMark),
+        unansweredMark: Number(blueprint.unansweredMark),
+        recallPercent: blueprint.recallPercent,
+        understandingPercent: blueprint.understandingPercent,
+        applicationPercent: blueprint.applicationPercent,
+        nodes: revision.nodes.map((node) => ({
+          nodeCode: node.nodeCode,
+          type: node.type,
+          name: node.name,
+          summary: node.summary,
+          questionCount: node.questionCount,
+          parentCode: node.parent?.nodeCode ?? null,
+          position: node.position,
+        })),
+      };
+    },
   },
   Mutation: {
     archiveQuestion: async (
@@ -690,24 +816,80 @@ export const learningResolvers = {
       requireAdmin(user);
       validateQuestion(input);
       const chapterName = input.chapter.trim();
-      const chapter = await prisma.chapter.upsert({
-        where: {
-          subject_name: { subject: input.subject, name: chapterName },
-        },
-        create: {
-          subject: input.subject,
-          name: chapterName,
-          overview: '',
-        },
-        update: {},
-        select: { id: true },
+      await prisma.$transaction(async (transaction) => {
+        const chapter = await transaction.chapter.upsert({
+          where: {
+            subject_name: { subject: input.subject, name: chapterName },
+          },
+          create: {
+            subject: input.subject,
+            name: chapterName,
+            overview: '',
+          },
+          update: {},
+          select: { id: true },
+        });
+        let questionId: string;
+        const data = questionData(input, chapter.id);
+        if (input.id) {
+          const updated = await transaction.question.update({
+            where: { id: input.id },
+            data,
+            select: { id: true },
+          });
+          questionId = updated.id;
+        } else {
+          const created = await transaction.question.create({
+            data,
+            select: { id: true },
+          });
+          questionId = created.id;
+        }
+
+        await transaction.questionSyllabusNode.deleteMany({
+          where: { questionId },
+        });
+        if (input.mec_topic_code?.trim()) {
+          const revision = await transaction.mecSyllabusRevision.findUnique({
+            where: { code: 'MEC-BL-2026-04-28-THIRD' },
+            select: { id: true, status: true },
+          });
+          if (!revision || revision.status !== 'PUBLISHED') {
+            throw new GraphQLError('The MEC Group I syllabus revision is unavailable.', {
+              extensions: { code: 'BAD_USER_INPUT' },
+            });
+          }
+          const node = await transaction.mecSyllabusNode.findUnique({
+            where: {
+              revisionId_nodeCode: {
+                revisionId: revision.id,
+                nodeCode: input.mec_topic_code.trim(),
+              },
+            },
+            include: { parent: { select: { nodeCode: true } } },
+          });
+          const subjectCode = input.subject
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/^-|-$/g, '');
+          if (
+            !node ||
+            node.type !== 'UNIT' ||
+            node.parent?.nodeCode !== `group-1/${subjectCode}`
+          ) {
+            throw new GraphQLError('Choose a MEC topic under the selected subject.', {
+              extensions: { code: 'BAD_USER_INPUT' },
+            });
+          }
+          await transaction.questionSyllabusNode.create({
+            data: {
+              questionId,
+              syllabusNodeId: node.id,
+              isPrimary: true,
+            },
+          });
+        }
       });
-      const data = questionData(input, chapter.id);
-      if (input.id) {
-        await prisma.question.update({ where: { id: input.id }, data });
-      } else {
-        await prisma.question.create({ data });
-      }
       return true;
     },
     deleteQuestion: async (
@@ -865,6 +1047,23 @@ export const learningResolvers = {
       question.sourceYear,
     source_notes: (question: { sourceNotes: string | null }) =>
       question.sourceNotes,
+    source_exam: (question: { sourceExam: string | null }) => question.sourceExam,
+    source_set: (question: { sourceSet: string | null }) => question.sourceSet,
+    source_question_number: (question: { sourceQuestionNumber: string | null }) =>
+      question.sourceQuestionNumber,
+    source_origin: (question: { sourceOrigin: string | null }) =>
+      question.sourceOrigin,
+    cognitive_level: (question: { cognitiveLevel: string | null }) =>
+      question.cognitiveLevel,
+    review_status: (question: { reviewStatus: string }) =>
+      question.reviewStatus,
+    mec_topic_code: (
+      question: {
+        syllabusLinks?: Array<{ isPrimary: boolean; syllabusNode: { nodeCode: string } }>;
+      },
+    ) =>
+      question.syllabusLinks?.find((link) => link.isPrimary)?.syllabusNode.nodeCode ??
+      null,
     visual_prompt: (question: { visualPrompt: string }) =>
       question.visualPrompt,
   },

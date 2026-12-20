@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { PageHeading } from "@/components/StudyUI";
 import {
   startMockExam,
+  startMecGroupIMockExam,
   submitMockExam,
   type MockExamResult,
   type StartedMockExam,
@@ -75,6 +76,23 @@ export default function MockPage() {
     }
   }
 
+  async function beginMecGroupI() {
+    setStarting(true);
+    try {
+      const started = await startMecGroupIMockExam();
+      setExam(started);
+      setAnswers({});
+      setResult(null);
+      setLeft(started.durationSeconds);
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Could not start the MEC Group I exam.",
+      );
+    } finally {
+      setStarting(false);
+    }
+  }
+
   function reset() {
     setExam(null);
     setAnswers({});
@@ -103,6 +121,9 @@ export default function MockPage() {
                 <Shuffle className="size-4 text-accent" /> Mixed PCB
               </span>
               <span className="flex items-center gap-2">
+                <ListChecks className="size-4 text-accent" /> Four-option MCQs
+              </span>
+              <span className="flex items-center gap-2">
                 <CheckCircle2 className="size-4 text-accent" /> Review answers after submission
               </span>
             </div>
@@ -128,13 +149,35 @@ export default function MockPage() {
                 </article>
               ))}
             </div>
+            <article className="mt-5 flex flex-col gap-5 rounded-lg border border-accent/40 bg-accent/5 p-6 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wider text-accent">
+                  MEC Group I · third revision
+                </p>
+                <h2 className="mt-2 text-xl font-bold">Full-length entrance mock</h2>
+                <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
+                  200 blueprint-weighted questions · 180 minutes · +1 correct,
+                  −0.25 incorrect, 0 unanswered · 50:30:20 cognitive mix.
+                  Only approved, topic-mapped questions are included.
+                </p>
+              </div>
+              <Button
+                className="shrink-0"
+                disabled={starting}
+                onClick={() => void beginMecGroupI()}
+              >
+                {starting ? "Preparing…" : "Start MEC mock"} <ArrowRight />
+              </Button>
+            </article>
           </div>
         ) : (
           <div>
             <div className="sticky top-[84px] z-10 flex items-center justify-between rounded-lg border bg-card p-4">
               {result ? (
                 <p className="font-display text-2xl font-bold">
-                  Score: {result.score} / {result.totalQuestions}
+                  {exam.blueprintCode
+                    ? `Score: ${result.scoreValue.toFixed(2)} / ${result.totalQuestions} marks`
+                    : `Score: ${result.score} / ${result.totalQuestions}`}
                 </p>
               ) : (
                 <p
@@ -155,6 +198,12 @@ export default function MockPage() {
                 </Button>
               )}
             </div>
+            {exam.blueprintCode && (
+              <p className="mt-3 text-xs text-muted-foreground">
+                Correct {exam.correctMark} · Incorrect {exam.incorrectMark} · Unanswered {exam.unansweredMark}
+                {result && ` · ${result.correctCount} correct, ${result.incorrectCount} incorrect, ${result.unansweredCount} unanswered`}
+              </p>
+            )}
             <ol className="mt-6 space-y-6">
               {exam.questions.map((question, index) => {
                 const answer = result?.questions.find(

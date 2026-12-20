@@ -30,7 +30,12 @@ export default function Performance() {
   const { data: analytics } = useSuspenseQuery(
     dashboardAnalyticsOptions(periods[range]),
   );
-  const subjects = ["Biology", "Physics", "Chemistry"].map((subject) => {
+  const subjects = [...new Set([
+    "Biology",
+    "Physics",
+    "Chemistry",
+    ...analytics.subjectAccuracy.map((entry) => entry.name),
+  ])].map((subject) => {
     const summary = analytics.subjectAccuracy.find(
       (entry) => entry.name === subject,
     );
@@ -41,6 +46,9 @@ export default function Performance() {
     };
   });
   const chapters = [...analytics.chapterAccuracy].sort(
+    (left, right) => left.accuracy - right.accuracy,
+  );
+  const mecTopics = [...analytics.mecTopicAccuracy].sort(
     (left, right) => left.accuracy - right.accuracy,
   );
   const accuracy =
@@ -221,6 +229,60 @@ export default function Performance() {
               </p>
             )}
           </section>
+          {(mecTopics.length > 0 ||
+            analytics.cognitiveLevelAccuracy.length > 0) && (
+            <section className="mt-10">
+              <h2 className="text-xl font-bold">MEC Group I performance</h2>
+              <div className="mt-4 grid gap-5 lg:grid-cols-2">
+                <div className="rounded-lg border bg-card p-5">
+                  <h3 className="font-semibold">Cognitive levels</h3>
+                  {analytics.cognitiveLevelAccuracy.length ? (
+                    <ul className="mt-3 space-y-3">
+                      {analytics.cognitiveLevelAccuracy.map((entry) => (
+                        <li
+                          key={entry.level}
+                          className="flex items-center justify-between gap-3 text-sm"
+                        >
+                          <span>{entry.level.toLowerCase()}</span>
+                          <span className="text-muted-foreground">
+                            {entry.accuracy}% · {entry.attempts} attempts
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="mt-3 text-sm text-muted-foreground">
+                      Cognitive-level results appear after classified questions are attempted.
+                    </p>
+                  )}
+                </div>
+                <div className="rounded-lg border bg-card p-5">
+                  <h3 className="font-semibold">Mapped MEC topics</h3>
+                  {mecTopics.length ? (
+                    <ul className="mt-3 space-y-3">
+                      {mecTopics.map((entry) => (
+                        <li
+                          key={entry.topicCode}
+                          className="flex items-center justify-between gap-3 text-sm"
+                        >
+                          <span className="min-w-0 truncate">
+                            {entry.topicCode.split('/').slice(-2).join(' · ').replace(/-/g, ' ')}
+                          </span>
+                          <span className="shrink-0 text-muted-foreground">
+                            {entry.accuracy}% · {entry.attempts} attempts
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="mt-3 text-sm text-muted-foreground">
+                      Topic results appear after mapped MEC questions are attempted.
+                    </p>
+                  )}
+                </div>
+              </div>
+            </section>
+          )}
         </>
       )}
     </>
