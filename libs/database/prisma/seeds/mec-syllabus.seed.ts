@@ -52,7 +52,12 @@ export async function seedMecSyllabus() {
         },
       },
       create: {
-        ...node,
+        nodeCode: node.nodeCode,
+        type: node.type,
+        name: node.name,
+        summary: node.summary,
+        questionCount: node.questionCount,
+        position: node.position,
         revisionId: revision.id,
         parentId,
         isPublished: true,

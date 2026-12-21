@@ -36,6 +36,18 @@ export const coursesTypeDefs = `#graphql
     enrollments: Int!
   }
 
+  type AdminCoursePage {
+    rows: [Course!]!
+    total: Int!
+    limit: Int!
+    offset: Int!
+  }
+
+  enum AdminCourseSort {
+    UPDATED_DESC
+    TITLE_ASC
+  }
+
   type CourseModule {
     id: ID!
     title: String!
@@ -186,6 +198,15 @@ export const coursesTypeDefs = `#graphql
     lessonBySlug(courseSlug: String!, lessonSlug: String!): LessonDetail
     myLessonProgress(lessonId: ID!): LessonProgress
     adminCourses: [Course!]!
+    adminCoursesPage(
+      limit: Int!
+      offset: Int!
+      search: String
+      status: CourseStatus
+      level: CourseLevel
+      featured: Boolean
+      sortBy: AdminCourseSort = UPDATED_DESC
+    ): AdminCoursePage!
     adminInstructors: [User!]!
     adminCourseQuestions(search: String): [LearningQuestion!]!
     adminCourseDetail(id: ID!): Course
@@ -265,6 +286,7 @@ export const COURSE_DETAIL_QUERY = gql`
           id
           title
           slug
+          description
           type
           duration
           position
@@ -385,6 +407,53 @@ export const ADMIN_COURSES_QUERY = gql`
         modules
         enrollments
       }
+    }
+  }
+`;
+
+export const ADMIN_COURSES_PAGE_QUERY = gql`
+  query AdminCoursesPage(
+    $limit: Int!
+    $offset: Int!
+    $search: String
+    $status: CourseStatus
+    $level: CourseLevel
+    $featured: Boolean
+    $sortBy: AdminCourseSort
+  ) {
+    adminCoursesPage(
+      limit: $limit
+      offset: $offset
+      search: $search
+      status: $status
+      level: $level
+      featured: $featured
+      sortBy: $sortBy
+    ) {
+      rows {
+        id
+        title
+        slug
+        description
+        thumbnail
+        level
+        status
+        isFeatured
+        publishedAt
+        createdAt
+        updatedAt
+        instructor {
+          id
+          name
+        }
+        _count {
+          modules
+          enrollments
+        }
+      }
+      total
+      limit
+      offset
     }
   }
 `;

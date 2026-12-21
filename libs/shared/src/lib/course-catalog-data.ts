@@ -1,3 +1,5 @@
+import type { SyllabusGroup } from './entrance-syllabus-data.js';
+
 export type CatalogProgramCategory =
   | 'MEDICAL'
   | 'PARAMEDICAL'
@@ -9,6 +11,7 @@ export type CatalogProgramSeed = {
   description: string;
   category: CatalogProgramCategory;
   image: string;
+  entranceGroup?: SyllabusGroup;
 };
 
 export const courseCatalogSeedPrograms: CatalogProgramSeed[] = [
@@ -17,6 +20,7 @@ export const courseCatalogSeedPrograms: CatalogProgramSeed[] = [
     slug: 'mbbs',
     description: 'Bachelor of Medicine, Bachelor of Surgery',
     category: 'MEDICAL',
+    entranceGroup: 1,
     image:
       'https://images.unsplash.com/photo-1559757175-0eb30cd8c063?auto=format&fit=crop&w=900&q=85',
   },
@@ -25,6 +29,7 @@ export const courseCatalogSeedPrograms: CatalogProgramSeed[] = [
     slug: 'bds',
     description: 'Bachelor of Dental Surgery',
     category: 'MEDICAL',
+    entranceGroup: 1,
     image:
       'https://images.unsplash.com/photo-1606811971618-4486d14f3f99?auto=format&fit=crop&w=900&q=85',
   },
@@ -33,6 +38,7 @@ export const courseCatalogSeedPrograms: CatalogProgramSeed[] = [
     slug: 'bsc-nursing',
     description: 'Bachelor of Science in Nursing',
     category: 'MEDICAL',
+    entranceGroup: 1,
     image:
       'https://images.unsplash.com/photo-1584515933487-779824d29309?auto=format&fit=crop&w=900&q=85',
   },
@@ -41,6 +47,7 @@ export const courseCatalogSeedPrograms: CatalogProgramSeed[] = [
     slug: 'b-pharmacy',
     description: 'Bachelor of Pharmacy',
     category: 'PARAMEDICAL',
+    entranceGroup: 2,
     image:
       'https://images.unsplash.com/photo-1585435557343-3b092031a831?auto=format&fit=crop&w=900&q=85',
   },
@@ -49,6 +56,7 @@ export const courseCatalogSeedPrograms: CatalogProgramSeed[] = [
     slug: 'b-optometry',
     description: 'Bachelor of Optometry',
     category: 'PARAMEDICAL',
+    entranceGroup: 2,
     image:
       'https://images.unsplash.com/photo-1574258495973-f010dfbb5371?auto=format&fit=crop&w=900&q=85',
   },
@@ -57,6 +65,7 @@ export const courseCatalogSeedPrograms: CatalogProgramSeed[] = [
     slug: 'bmlt',
     description: 'Bachelor of Medical Laboratory Technology',
     category: 'PARAMEDICAL',
+    entranceGroup: 2,
     image:
       'https://images.unsplash.com/photo-1579154204601-01588f351e67?auto=format&fit=crop&w=900&q=85',
   },
@@ -65,6 +74,7 @@ export const courseCatalogSeedPrograms: CatalogProgramSeed[] = [
     slug: 'bmit',
     description: 'Bachelor of Medical Imaging Technology',
     category: 'PARAMEDICAL',
+    entranceGroup: 2,
     image:
       'https://images.unsplash.com/photo-1511174511562-5f7f18b874f8?auto=format&fit=crop&w=900&q=85',
   },
@@ -73,6 +83,7 @@ export const courseCatalogSeedPrograms: CatalogProgramSeed[] = [
     slug: 'bph',
     description: 'Bachelor of Public Health',
     category: 'PARAMEDICAL',
+    entranceGroup: 3,
     image:
       'https://images.unsplash.com/photo-1505751172876-fa1923c5c528?auto=format&fit=crop&w=900&q=85',
   },
@@ -81,6 +92,7 @@ export const courseCatalogSeedPrograms: CatalogProgramSeed[] = [
     slug: 'bpt',
     description: 'Bachelor of Physiotherapy',
     category: 'PARAMEDICAL',
+    entranceGroup: 2,
     image:
       'https://images.unsplash.com/photo-1576091160399-112ba8d25d1d?auto=format&fit=crop&w=900&q=85',
   },
@@ -89,6 +101,7 @@ export const courseCatalogSeedPrograms: CatalogProgramSeed[] = [
     slug: 'baslp',
     description: 'Bachelor of Audiology and Speech-Language Pathology',
     category: 'PARAMEDICAL',
+    entranceGroup: 1,
     image:
       'https://images.unsplash.com/photo-1516549655169-df83a0774514?auto=format&fit=crop&w=900&q=85',
   },

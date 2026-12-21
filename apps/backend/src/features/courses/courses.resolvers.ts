@@ -15,6 +15,11 @@ type CourseInput = {
 
 const courseLevels = ['BEGINNER', 'INTERMEDIATE', 'ADVANCED'] as const;
 type CourseLevel = (typeof courseLevels)[number];
+const courseStatuses = ['DRAFT', 'REVIEW', 'PUBLISHED', 'ARCHIVED'] as const;
+type AdminCourseStatus = (typeof courseStatuses)[number];
+
+const courseSorts = ['UPDATED_DESC', 'TITLE_ASC'] as const;
+type AdminCourseSort = (typeof courseSorts)[number];
 
 type ModuleInput = {
   title: string;
@@ -44,6 +49,29 @@ function isCourseLevel(value: string): value is CourseLevel {
 
 function isLessonType(value: string): value is LessonType {
   return lessonTypes.some((candidate) => candidate === value);
+}
+
+function isAdminCourseSort(value: string): value is AdminCourseSort {
+  return courseSorts.some((candidate) => candidate === value);
+}
+
+function isAdminCourseStatus(value: string): value is AdminCourseStatus {
+  return courseStatuses.some((candidate) => candidate === value);
+}
+
+function checkedAdminCoursePagination(limit: number, offset: number): void {
+  if (
+    !Number.isInteger(limit) ||
+    limit < 1 ||
+    limit > 100 ||
+    !Number.isInteger(offset) ||
+    offset < 0 ||
+    offset > 100_000
+  ) {
+    throw new GraphQLError('Pagination values are invalid.', {
+      extensions: { code: 'BAD_USER_INPUT' },
+    });
+  }
 }
 
 function parseCourseLevel(value: string | undefined): CourseLevel {
@@ -249,6 +277,107 @@ export const courseResolvers = {
         },
         orderBy: { createdAt: 'desc' },
       });
+    },
+
+    adminCoursesPage: async (
+      _parent: unknown,
+      {
+        limit,
+        offset,
+        search,
+        status,
+        level,
+        featured,
+        sortBy = 'UPDATED_DESC',
+      }: {
+        limit: number;
+        offset: number;
+        search?: string | null;
+        status?: string | null;
+        level?: string | null;
+        featured?: boolean | null;
+        sortBy?: string | null;
+      },
+      context: LearningContext,
+    ) => {
+      requireAdmin(context.user);
+      checkedAdminCoursePagination(limit, offset);
+
+      const term = search?.trim();
+      if (term && term.length > 100) {
+        throw new GraphQLError('Search text must be 100 characters or fewer.', {
+          extensions: { code: 'BAD_USER_INPUT' },
+        });
+      }
+      if (status && !isAdminCourseStatus(status)) {
+        throw new GraphQLError('Choose a valid course status.', {
+          extensions: { code: 'BAD_USER_INPUT' },
+        });
+      }
+      if (level && !isCourseLevel(level)) {
+        throw new GraphQLError('Choose a valid course level.', {
+          extensions: { code: 'BAD_USER_INPUT' },
+        });
+      }
+      const courseStatus = status
+        ? courseStatuses.find((candidate) => candidate === status)
+        : undefined;
+      const courseLevel = level ? parseCourseLevel(level) : undefined;
+      const sort = sortBy ?? 'UPDATED_DESC';
+      if (!isAdminCourseSort(sort)) {
+        throw new GraphQLError('Choose a valid course sort order.', {
+          extensions: { code: 'BAD_USER_INPUT' },
+        });
+      }
+
+      const where = {
+        ...(courseStatus ? { status: courseStatus } : {}),
+        ...(courseLevel ? { level: courseLevel } : {}),
+        ...(featured === null || featured === undefined
+          ? {}
+          : { isFeatured: featured }),
+        ...(term
+          ? {
+              OR: [
+                { title: { contains: term, mode: 'insensitive' as const } },
+                { slug: { contains: term, mode: 'insensitive' as const } },
+                {
+                  description: {
+                    contains: term,
+                    mode: 'insensitive' as const,
+                  },
+                },
+                {
+                  instructor: {
+                    is: {
+                      name: { contains: term, mode: 'insensitive' as const },
+                    },
+                  },
+                },
+              ],
+            }
+          : {}),
+      };
+      const orderBy =
+        sort === 'TITLE_ASC'
+          ? [{ title: 'asc' as const }, { id: 'asc' as const }]
+          : [{ updatedAt: 'desc' as const }, { id: 'asc' as const }];
+
+      const [rows, total] = await Promise.all([
+        context.prisma.course.findMany({
+          where,
+          skip: offset,
+          take: limit,
+          include: {
+            instructor: true,
+            _count: { select: { modules: true, enrollments: true } },
+          },
+          orderBy,
+        }),
+        context.prisma.course.count({ where }),
+      ]);
+
+      return { rows, total, limit, offset };
     },
 
     adminInstructors: (

@@ -71,7 +71,7 @@ export default function PublicLearningCourses() {
         )}
         {coursesQuery.isSuccess && courses.length > 0 && (
           <ul className="mt-8 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
-            {courses.slice(0, 3).map((course) => (
+            {courses.map((course) => (
               <li key={course.id}>
                 <Link
                   href={`/learn/${encodeURIComponent(course.slug)}`}

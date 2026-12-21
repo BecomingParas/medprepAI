@@ -1,5 +1,10 @@
 import { PrismaClient, CourseLevel, CourseStatus, LessonType } from '../../src/generated/prisma/client.js';
 import { PrismaPg } from '@prisma/adapter-pg';
+import { courseCatalogSeedPrograms } from '@sass-project/shared/course-catalog-data';
+import {
+  syllabusGroups,
+  type CourseEntranceSyllabus,
+} from '@sass-project/shared/entrance-syllabus-data';
 
 const connectionString = process.env.DATABASE_URL;
 
@@ -9,6 +14,73 @@ if (!connectionString) {
 
 const adapter = new PrismaPg({ connectionString });
 const prisma = new PrismaClient({ adapter });
+
+function toSlug(value: string) {
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+}
+
+function escapeHtml(value: string) {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+async function seedSyllabusModules(
+  courseId: string,
+  syllabus: CourseEntranceSyllabus,
+  isFreePreview: boolean,
+  positionOffset: number,
+) {
+  for (const [subjectIndex, subject] of syllabus.subjects.entries()) {
+    const position = positionOffset + subjectIndex;
+    const module = await prisma.courseModule.upsert({
+      where: {
+        courseId_position: {
+          courseId,
+          position,
+        },
+      },
+      update: {},
+      create: {
+        title: `Entrance syllabus: ${subject.name}`,
+        description: `${syllabus.title} · ${syllabus.programs}`,
+        position,
+        isPublished: true,
+        courseId,
+      },
+    });
+
+    for (const [topicIndex, topic] of subject.topics.entries()) {
+      await prisma.lesson.upsert({
+        where: {
+          moduleId_position: {
+            moduleId: module.id,
+            position: topicIndex + 1,
+          },
+        },
+        update: {},
+        create: {
+          title: topic.name,
+          slug: `${toSlug(topic.name) || 'topic'}-${topicIndex + 1}`,
+          description: topic.coverage,
+          type: LessonType.ARTICLE,
+          content: `<h2>${escapeHtml(topic.name)}</h2><p>${escapeHtml(topic.coverage)}</p>`,
+          position: topicIndex + 1,
+          isFreePreview,
+          isPublished: true,
+          moduleId: module.id,
+        },
+      });
+    }
+  }
+}
 
 export async function seedCourses() {
   console.log('🌱 Seeding courses...');
@@ -366,6 +438,69 @@ export async function seedCourses() {
   });
 
   console.log('  ✓ BDS Course:', bdsCourse.title);
+
+  console.log('🌱 Seeding courses for all catalog programs...');
+  for (const program of courseCatalogSeedPrograms) {
+    const slug = `${program.slug}-entrance-preparation`;
+    const course = await prisma.course.upsert({
+      where: { slug },
+      update: {},
+      create: {
+        title: `${program.name} Entrance Preparation Course`,
+        slug,
+        description: `Entrance preparation pathway for ${program.description}.`,
+        thumbnail: program.image,
+        level: CourseLevel.INTERMEDIATE,
+        status: CourseStatus.PUBLISHED,
+        price: 0,
+        currency: 'NPR',
+        isFeatured: false,
+        publishedAt: new Date(),
+        instructorId: instructor.id,
+      },
+    });
+
+    const syllabusGroupNumber = program.entranceGroup;
+    if (syllabusGroupNumber === undefined) {
+      console.log(
+        `  ✓ ${program.name}: course created; no matching syllabus topics are available to seed`,
+      );
+      continue;
+    }
+
+    const syllabus = syllabusGroups[syllabusGroupNumber];
+    await seedSyllabusModules(course.id, syllabus, Number(course.price) === 0, 100);
+
+    console.log(`  ✓ ${program.name}: entrance syllabus topics seeded`);
+  }
+
+  const mbbsProgram = courseCatalogSeedPrograms.find(
+    (program) => program.slug === 'mbbs',
+  );
+  if (!mbbsProgram) {
+    throw new Error('The MBBS catalog program is required to seed the PCB course.');
+  }
+
+  const pcbCourse = await prisma.course.upsert({
+    where: { slug: 'pcb-entrance-preparation' },
+    update: {},
+    create: {
+      title: 'PCB Entrance Preparation',
+      slug: 'pcb-entrance-preparation',
+      description:
+        'A syllabus-aligned preparation track for MEC Group I, with Zoology, Botany, Chemistry, Physics, and Mental Agility Test topics.',
+      thumbnail: mbbsProgram.image,
+      level: CourseLevel.INTERMEDIATE,
+      status: CourseStatus.PUBLISHED,
+      price: 0,
+      currency: 'NPR',
+      isFeatured: true,
+      publishedAt: new Date(),
+      instructorId: instructor.id,
+    },
+  });
+  await seedSyllabusModules(pcbCourse.id, syllabusGroups[1], true, 1);
+  console.log('  ✓ PCB Entrance Preparation: Group I topics seeded');
 
   console.log('✅ Courses seeded successfully!');
 }

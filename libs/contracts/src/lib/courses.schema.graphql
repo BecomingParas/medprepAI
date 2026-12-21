@@ -26,6 +26,13 @@ type CourseCount {
   reviews: Int!
 }
 
+type AdminCoursePage {
+  rows: [Course!]!
+  total: Int!
+  limit: Int!
+  offset: Int!
+}
+
 type CourseModule {
   id: ID!
   title: String!
@@ -136,6 +143,11 @@ enum CourseStatus {
   ARCHIVED
 }
 
+enum AdminCourseSort {
+  UPDATED_DESC
+  TITLE_ASC
+}
+
 enum LessonType {
   VIDEO
   ARTICLE
@@ -193,6 +205,15 @@ extend type Query {
   
   # Admin queries
   adminCourses: [Course!]!
+  adminCoursesPage(
+    limit: Int!
+    offset: Int!
+    search: String
+    status: CourseStatus
+    level: CourseLevel
+    featured: Boolean
+    sortBy: AdminCourseSort = UPDATED_DESC
+  ): AdminCoursePage!
   adminCourseDetail(id: ID!): Course
   adminLessonDetail(id: ID!): LessonDetail
 }

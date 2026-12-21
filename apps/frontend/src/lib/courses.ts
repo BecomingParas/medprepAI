@@ -1,6 +1,7 @@
 import { queryOptions, useQuery } from '@tanstack/react-query';
 import {
   ADMIN_COURSES_QUERY,
+  ADMIN_COURSES_PAGE_QUERY,
   ADMIN_INSTRUCTORS_QUERY,
   ADMIN_COURSE_QUESTIONS_QUERY,
   ADMIN_COURSE_DETAIL_QUERY,
@@ -57,6 +58,23 @@ export type Course = {
     modules: number;
     enrollments: number;
   };
+};
+
+export type AdminCoursePage = {
+  rows: Course[];
+  total: number;
+  limit: number;
+  offset: number;
+};
+
+export type AdminCoursePageParams = {
+  limit: number;
+  offset: number;
+  search?: string;
+  status?: CourseStatus;
+  level?: CourseLevel;
+  featured?: boolean;
+  sortBy?: 'UPDATED_DESC' | 'TITLE_ASC';
 };
 
 export type CourseModule = {
@@ -268,6 +286,18 @@ export const adminCoursesOptions = () =>
   queryOptions({
     queryKey: ['admin', 'courses'],
     queryFn: getAdminCourses,
+    staleTime: 30_000,
+  });
+
+export const adminCoursesPageOptions = (params: AdminCoursePageParams) =>
+  queryOptions({
+    queryKey: ['admin', 'courses-page', params],
+    queryFn: async () => {
+      const result = await graphqlRequest<{
+        adminCoursesPage: AdminCoursePage;
+      }>(ADMIN_COURSES_PAGE_QUERY, params);
+      return result.adminCoursesPage;
+    },
     staleTime: 30_000,
   });
 
