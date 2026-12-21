@@ -20,7 +20,10 @@ export async function POST(request: Request) {
     if (!isRecord(payload) || typeof payload.questionId !== 'string') {
       throw new ApiError('A question id is required.', 400);
     }
-    const question = await prisma.question.findUnique({ where: { id: payload.questionId } });
+    const question = await prisma.question.findUnique({
+      where: { id: payload.questionId },
+      include: { chapterRecord: true },
+    });
     if (!question) throw new ApiError('Question not found.', 404);
     if (question.imageUrl) return NextResponse.json({ imageUrl: question.imageUrl });
 
@@ -34,7 +37,7 @@ export async function POST(request: Request) {
       },
       body: JSON.stringify({
         model: MODEL,
-        prompt: `${question.visualPrompt}. Accurate ${question.subject} study illustration for medical entrance students, clear readable English labels, minimal clutter.`,
+        prompt: `${question.visualPrompt}. Accurate ${question.chapterRecord.subject} study illustration for medical entrance students, clear readable English labels, minimal clutter.`,
         quality: 'low',
         size: '1024x1024',
         output_format: 'jpeg',

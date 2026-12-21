@@ -5,10 +5,19 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { SiteFooter, SiteHeader } from '@/components/SiteHeader';
 import { Toaster } from '@/components/ui/sonner';
 import { usePathname } from 'next/navigation';
+import { useAuth } from '@/hooks/useAuth';
+import {
+  isLearningWorkspaceRoute,
+  isPublicStudyRoute,
+} from '@/config/learning-navigation';
 
 export function AppProviders({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const isDashboard = pathname === '/dashboard';
+  const { user } = useAuth();
+  const showSiteChrome =
+    pathname === '/lessons' ||
+    !isLearningWorkspaceRoute(pathname) ||
+    (isPublicStudyRoute(pathname) && !user);
 
   const [queryClient] = useState(
     () =>
@@ -30,9 +39,9 @@ export function AppProviders({ children }: { children: ReactNode }) {
 
   return (
     <QueryClientProvider client={queryClient}>
-      {!isDashboard && <SiteHeader />}
+      {showSiteChrome && <SiteHeader />}
       {children}
-      {!isDashboard && <SiteFooter />}
+      {showSiteChrome && <SiteFooter />}
       <Toaster richColors />
     </QueryClientProvider>
   );

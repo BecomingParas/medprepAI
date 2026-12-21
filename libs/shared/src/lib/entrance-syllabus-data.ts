@@ -2,7 +2,7 @@ export type SyllabusGroup = 1 | 2 | 3 | 4;
 
 export type SyllabusTopic = {
   name: string;
-  questions?: number;
+  questions?: number | null;
   coverage: string;
 };
 
@@ -29,7 +29,8 @@ const zoologyTopics: SyllabusTopic[] = [
   {
     name: 'Animal diversity and classification',
     questions: 4,
-    coverage: 'Diagnostic features and classification from Protozoa to Chordata.',
+    coverage:
+      'Diagnostic features and classification from Protozoa to Chordata.',
   },
   {
     name: 'Animal tissues and histology',
@@ -210,9 +211,21 @@ const physicsTopics = (
 ];
 
 const matTopics: SyllabusTopic[] = [
-  { name: 'Verbal reasoning', questions: 5, coverage: 'Language and verbal reasoning.' },
-  { name: 'Numerical reasoning', questions: 5, coverage: 'Quantitative and numerical reasoning.' },
-  { name: 'Logical sequencing', questions: 5, coverage: 'Sequences and logical ordering.' },
+  {
+    name: 'Verbal reasoning',
+    questions: 5,
+    coverage: 'Language and verbal reasoning.',
+  },
+  {
+    name: 'Numerical reasoning',
+    questions: 5,
+    coverage: 'Quantitative and numerical reasoning.',
+  },
+  {
+    name: 'Logical sequencing',
+    questions: 5,
+    coverage: 'Sequences and logical ordering.',
+  },
   {
     name: 'Spatial / abstract reasoning',
     questions: 5,
@@ -246,7 +259,8 @@ const matForPcbGroup = (): SyllabusSubject => ({ ...mat, topics: matTopics });
 export const syllabusGroups: Record<SyllabusGroup, CourseEntranceSyllabus> = {
   1: {
     title: 'Group I',
-    programs: 'MBBS, BDS, BSc Nursing / BSc Midwifery, BASLP and B Perfusion Technology',
+    programs:
+      'MBBS, BDS, BSc Nursing / BSc Midwifery, BASLP and B Perfusion Technology',
     subjects: [
       zoology(40),
       botany(40),
@@ -267,7 +281,8 @@ export const syllabusGroups: Record<SyllabusGroup, CourseEntranceSyllabus> = {
   },
   2: {
     title: 'Group II',
-    programs: 'BAMS, BSc MLT, BSc MIT / BSc Radiotherapy Technology, BPT, B Pharm and B Optometry',
+    programs:
+      'BAMS, BSc MLT, BSc MIT / BSc Radiotherapy Technology, BPT, B Pharm and B Optometry',
     subjects: [
       zoology(40),
       botany(40),
@@ -330,7 +345,8 @@ export const syllabusGroups: Record<SyllabusGroup, CourseEntranceSyllabus> = {
           {
             name: 'Communicable diseases',
             questions: 5,
-            coverage: 'Communicable diseases, including vector-borne and zoonotic diseases.',
+            coverage:
+              'Communicable diseases, including vector-borne and zoonotic diseases.',
           },
           {
             name: 'Non-communicable diseases',
@@ -354,7 +370,8 @@ export const syllabusGroups: Record<SyllabusGroup, CourseEntranceSyllabus> = {
   },
   4: {
     title: 'Group IV',
-    programs: 'BNS (Bachelor in Nursing Science) / BMS (Bachelor in Midwifery Science)',
+    programs:
+      'BNS (Bachelor in Nursing Science) / BMS (Bachelor in Midwifery Science)',
     subjects: [
       {
         name: 'Core nursing / midwifery subjects',

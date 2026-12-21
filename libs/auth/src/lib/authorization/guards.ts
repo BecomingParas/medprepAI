@@ -1,11 +1,12 @@
 import {
-  hasPermission,
   isUserRole,
   type AuthUser,
-  type Permission,
   type UserRole,
 } from '@sass-project/shared';
 import { getSession } from '../session/session.ts';
+import { getEffectiveAuthorization } from './effective-authorization.ts';
+
+export { getEffectiveAuthorization } from './effective-authorization.ts';
 
 export class AuthorizationError extends Error {
   constructor(
@@ -17,7 +18,10 @@ export class AuthorizationError extends Error {
   }
 }
 
-export type AuthenticatedUser = AuthUser;
+export type AuthenticatedUser = AuthUser & {
+  roleKeys: string[];
+  permissions: string[];
+};
 
 export async function getAuthenticatedUser(headers: Headers): Promise<AuthenticatedUser> {
   const session = await getSession(headers);
@@ -30,6 +34,11 @@ export async function getAuthenticatedUser(headers: Headers): Promise<Authentica
     throw new AuthorizationError('This account does not have a valid role.', 403);
   }
 
+  const authorization = await getEffectiveAuthorization(
+    session.user.id,
+    role,
+  );
+
   return {
     id: session.user.id,
     name: session.user.name,
@@ -37,6 +46,7 @@ export async function getAuthenticatedUser(headers: Headers): Promise<Authentica
     emailVerified: session.user.emailVerified,
     image: session.user.image ?? null,
     role,
+    ...authorization,
   };
 }
 
@@ -47,10 +57,10 @@ export function assertRole(user: Pick<AuthenticatedUser, 'role'>, roles: readonl
 }
 
 export function assertPermission(
-  user: Pick<AuthenticatedUser, 'role'>,
-  permission: Permission,
+  user: Pick<AuthenticatedUser, 'permissions'>,
+  permission: string,
 ): void {
-  if (!hasPermission(user.role, permission)) {
+  if (!user.permissions.includes(permission)) {
     throw new AuthorizationError('You do not have permission to perform this action.', 403);
   }
 }
@@ -66,9 +76,20 @@ export async function requireRole(
 
 export async function requirePermission(
   headers: Headers,
-  permission: Permission,
+  permission: string,
 ): Promise<AuthenticatedUser> {
   const user = await getAuthenticatedUser(headers);
   assertPermission(user, permission);
+  return user;
+}
+
+export async function requireAnyPermission(
+  headers: Headers,
+  permissions: readonly string[],
+): Promise<AuthenticatedUser> {
+  const user = await getAuthenticatedUser(headers);
+  if (!permissions.some((permission) => user.permissions.includes(permission))) {
+    throw new AuthorizationError('You do not have permission to perform this action.', 403);
+  }
   return user;
 }

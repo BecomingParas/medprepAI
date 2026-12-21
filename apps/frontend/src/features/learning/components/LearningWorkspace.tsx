@@ -1,16 +1,41 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { useSuspenseQuery } from '@tanstack/react-query';
-import { ArrowRight, Atom, Box, BookOpen, FileCheck2, FlaskConical, Layers3 } from 'lucide-react';
+import { useSuspenseQueries } from '@tanstack/react-query';
+import {
+  ArrowRight,
+  Atom,
+  Box,
+  BookOpen,
+  FileCheck2,
+  FlaskConical,
+  Layers3,
+  Sparkles,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { LessonVisual } from '@/components/LessonVisual';
 import { QuestionReview } from '@/components/QuestionReview';
-import { learningOptions } from '@/lib/learning';
+import {
+  learningOptions,
+  mecLearningSyllabusOptions,
+} from '@/lib/learning';
+import {
+  parsePhysicsChapterContent,
+  PhysicsLessonContent,
+  PhysicsQuestionReferences,
+} from './PhysicsLessonContent';
+import { PhysicsTopicVisual } from './PhysicsTopicVisual';
 import { TopicTutor } from './TopicTutor';
-import { defaultTopic, learningSyllabus, type LearningSubject, type LearningTopic } from '../data/syllabus';
+import {
+  curriculumSlug,
+  getLearningSubjectPath,
+  getLearningTopicPath,
+  type LearningSubject,
+  type LearningTopic,
+} from '../data/syllabus';
 import { SyllabusSidebar } from './SyllabusSidebar';
 
 function topicMatches(chapter: string, topic: LearningTopic): boolean {
@@ -22,47 +47,166 @@ function topicMatches(chapter: string, topic: LearningTopic): boolean {
   });
 }
 
-export default function LearningWorkspace() {
-  const { data } = useSuspenseQuery(learningOptions());
-  const [subject, setSubject] = useState<LearningSubject>('Physics');
-  const [topic, setTopic] = useState<LearningTopic>(defaultTopic);
-  const currentTopicQuestions = data.questions.filter(
-    (question) => question.subject === subject && topicMatches(question.chapter, topic),
+type LearningWorkspaceProps = {
+  initialSubject?: LearningSubject;
+  initialTopicId?: string;
+  routeBased?: boolean;
+};
+
+export default function LearningWorkspace({
+  initialSubject,
+  initialTopicId,
+  routeBased = false,
+}: LearningWorkspaceProps) {
+  const router = useRouter();
+  const [{ data }, { data: syllabus }] = useSuspenseQueries({
+    queries: [learningOptions(), mecLearningSyllabusOptions()],
+  });
+  const defaultTopic = syllabus
+    .flatMap((item) => item.sections.flatMap((section) => section.topics))
+    .find((item) => item.id === 'PHYSICS_MECHANICS_NEWTONS_LAWS');
+  if (!defaultTopic) {
+    throw new Error('MEC learning syllabus has no default Physics topic.');
+  }
+  const initialTopic = initialTopicId
+    ? syllabus
+        .flatMap((item) => item.sections.flatMap((section) => section.topics))
+        .find((item) => item.id === initialTopicId)
+    : undefined;
+  const [subject, setSubject] = useState<LearningSubject>(
+    initialSubject ?? initialTopic?.subject ?? defaultTopic.subject,
   );
+  const [topic, setTopic] = useState<LearningTopic>(
+    initialTopic ?? defaultTopic,
+  );
+  const [simulationContext, setSimulationContext] = useState('');
+  const [activeTab, setActiveTab] = useState('learn');
+  const currentTopicQuestions = data.questions.filter(
+    (question) =>
+      (question.subject === topic.questionSubject ||
+        topic.questionSubjectAliases?.includes(question.subject)) &&
+      topicMatches(question.chapter, topic),
+  );
+  const chapterOverview = data.chapters.find(
+    (chapter) =>
+      (chapter.subject === topic.questionSubject ||
+        topic.questionSubjectAliases?.includes(chapter.subject)) &&
+      chapter.name === topic.chapter,
+  )?.overview;
+  const physicsContent =
+    topic.questionSubject === 'Physics' && chapterOverview
+      ? parsePhysicsChapterContent(chapterOverview)
+      : null;
   const verifiedQuestions = currentTopicQuestions.filter(
     (question) => question.provenance === 'verified',
   );
   const practiceUrl = `/practice?chapter=${encodeURIComponent(topic.chapter)}`;
+  const currentUnit = syllabus
+    .find((item) => item.id === subject)
+    ?.sections.find((section) => section.slug === topic.unitSlug);
+  const topicIndex =
+    currentUnit?.topics.findIndex((item) => item.id === topic.id) ?? -1;
+  const previousTopic =
+    topicIndex > 0 ? currentUnit?.topics[topicIndex - 1] : undefined;
+  const nextTopic =
+    topicIndex >= 0
+      ? currentUnit?.topics[topicIndex + 1]
+      : undefined;
+  const tutorLessonContext = [
+    'Curriculum: MEC Bachelor Level Common Entrance Examination, Group I, third revision dated 28 April 2026.',
+    `Subject: ${subject}.`,
+    `Unit: ${currentUnit?.name ?? 'Unit not mapped'}.`,
+    `Topic: ${topic.name}.`,
+    `Syllabus coverage: ${currentUnit?.coverage ?? topic.description}`,
+    `Topic learning summary: ${topic.description}`,
+    ...(physicsContent?.objectives.map((objective) => `Learning objective: ${objective}`) ?? []),
+    ...(physicsContent?.sections.map(
+      (section) =>
+        `${section.heading}: ${section.body}${section.equations?.length ? ` Formulas: ${section.equations.join(', ')}.` : ''}`,
+    ) ?? []),
+    ...(verifiedQuestions.map((question) => `Verified practice question: ${question.stem}`)),
+  ].join('\n');
   const isNewtonTopic = topic.id === 'PHYSICS_MECHANICS_NEWTONS_LAWS';
+  const isSolidFrictionTopic = topic.id === 'PHYSICS_MECHANICS_SOLID_FRICTION';
   const hasReviewedVisual = [
     'PHYSICS_MECHANICS_NEWTONS_LAWS',
     'CHEMISTRY_BONDING',
     'BIOLOGY_HEART_CIRCULATION',
   ].includes(topic.id);
+  const hasTopicSpecificPhysicsVisual = [
+    'PHYSICS_MECHANICS_FREE_FALL',
+    'PHYSICS_MECHANICS_PROJECTILE',
+    'PHYSICS_MECHANICS_SOLID_FRICTION',
+  ].includes(topic.id);
 
   function changeSubject(nextSubject: LearningSubject) {
-    const next = learningSyllabus.find((item) => item.id === nextSubject)?.sections[0].topics[0];
-    if (!next) return;
+    const subjectEntry = syllabus.find(
+      (item) => item.id === nextSubject,
+    );
+    const next = subjectEntry?.sections.flatMap((section) => section.topics)[0];
+    if (!subjectEntry || !next) return;
     setSubject(nextSubject);
     setTopic(next);
+    setSimulationContext('');
+    setActiveTab('learn');
+    if (routeBased) {
+      router.push(getLearningSubjectPath(subjectEntry));
+    }
+  }
+
+  function changeTopic(nextTopic: LearningTopic) {
+    setSubject(nextTopic.subject);
+    setTopic(nextTopic);
+    setSimulationContext('');
+    setActiveTab('learn');
+    if (routeBased) {
+      router.push(getLearningTopicPath(nextTopic));
+    }
   }
 
   return (
-    <main className="mx-auto w-full max-w-7xl px-5 py-8 md:px-8">
+    <main id="main-content" className="mx-auto w-full max-w-7xl px-5 py-8 md:px-8">
       <div className="mb-6 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-        <Link href="/dashboard" className="hover:text-foreground">Learning workspace</Link>
+        <Link
+          href={routeBased ? '/learn' : '/courses'}
+          className="hover:text-foreground"
+        >
+          {routeBased ? 'MEC 2026 curriculum' : 'Courses'}
+        </Link>
         <span aria-hidden="true">/</span>
-        <span>{subject}</span>
+        {routeBased ? (
+          <Link
+            href={`/learn/${topic.subjectSlug}`}
+            className="hover:text-foreground"
+          >
+            {subject}
+          </Link>
+        ) : (
+          <span>{subject}</span>
+        )}
         <span aria-hidden="true">/</span>
-        <span>{topic.name}</span>
+        {routeBased ? (
+          <>
+            <Link
+              href={`/learn/${topic.subjectSlug}/${topic.unitSlug}`}
+              className="hover:text-foreground"
+            >
+              {currentUnit?.name ?? topic.unitSlug}
+            </Link>
+            <span aria-hidden="true">/</span>
+          </>
+        ) : null}
+        <span aria-current="page">{topic.name}</span>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[230px_minmax(0,1fr)]">
+      <div className="grid gap-6 lg:grid-cols-[240px_minmax(0,1fr)] xl:grid-cols-[240px_minmax(0,1fr)_220px]">
         <SyllabusSidebar
+          syllabus={syllabus}
           subject={subject}
           topic={topic}
           onSubjectChange={changeSubject}
-          onTopicChange={setTopic}
+          onTopicChange={changeTopic}
+          routeBased={routeBased}
         />
 
         <section className="min-w-0">
@@ -78,15 +222,22 @@ export default function LearningWorkspace() {
             </p>
           </header>
 
-          <Tabs defaultValue="learn" className="mt-5">
+          <Tabs
+            value={activeTab}
+            onValueChange={setActiveTab}
+            className="mt-5"
+          >
             <TabsList aria-label="Topic learning sections" className="h-auto max-w-full flex-wrap justify-start gap-1">
               <TabsTrigger value="learn" className="gap-2"><BookOpen />Learn</TabsTrigger>
               <TabsTrigger value="visualize" className="gap-2"><Atom />Visualize</TabsTrigger>
+              <TabsTrigger value="ai-tutor" className="gap-2"><Sparkles />AI Tutor</TabsTrigger>
               <TabsTrigger value="past-questions" className="gap-2"><FileCheck2 />Past questions</TabsTrigger>
               <TabsTrigger value="practice" className="gap-2"><FlaskConical />Practice</TabsTrigger>
             </TabsList>
 
             <TabsContent value="learn" className="mt-6 space-y-6">
+              {physicsContent && <PhysicsLessonContent content={physicsContent} />}
+
               {isNewtonTopic && (
                 <article className="rounded-lg border bg-card p-5 shadow-card">
                   <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
@@ -152,27 +303,7 @@ export default function LearningWorkspace() {
                 {currentTopicQuestions.length > 0 ? (
                   <div className="mt-4 space-y-4">
                     {currentTopicQuestions.slice(0, 5).map((question) => (
-                      <article key={question.id} className="rounded-lg border bg-card p-5">
-                        <p className="text-xs font-medium text-accent">
-                          {question.provenance === 'verified'
-                            ? `Verified · ${question.source_title ?? 'source checked'}${question.source_year ? ` · ${question.source_year}` : ''}`
-                            : 'Sample question'}
-                        </p>
-                        <h3 className="text-sm font-semibold leading-6">{question.stem}</h3>
-                        <p className="mt-2 text-sm leading-6 text-muted-foreground">
-                          {question.explanation}
-                        </p>
-                        {question.provenance === 'verified' && question.source_url && (
-                          <a
-                            href={question.source_url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="mt-3 inline-block text-xs text-accent underline"
-                          >
-                            View question source
-                          </a>
-                        )}
-                      </article>
+                      <QuestionReview key={question.id} q={question} />
                     ))}
                   </div>
                 ) : (
@@ -184,10 +315,13 @@ export default function LearningWorkspace() {
                   </div>
                 )}
               </section>
-              <TopicTutor key={topic.id} subject={subject} topic={topic} />
             </TabsContent>
 
-            <TabsContent value="visualize" className="mt-6">
+            <TabsContent
+              value="visualize"
+              forceMount={isSolidFrictionTopic ? true : undefined}
+              className="mt-6"
+            >
               <section className="rounded-lg border bg-card p-5 shadow-card">
                 <div className="flex items-center gap-3">
                   <span className="grid size-10 place-items-center rounded-md bg-accent/10 text-accent">
@@ -200,9 +334,18 @@ export default function LearningWorkspace() {
                     </p>
                   </div>
                 </div>
-                {hasReviewedVisual ? (
+                {hasTopicSpecificPhysicsVisual ? (
                   <div className="mt-5">
-                    <LessonVisual subject={subject} />
+                    <PhysicsTopicVisual
+                      topicId={topic.id}
+                      onSimulationContextChange={
+                        isSolidFrictionTopic ? setSimulationContext : undefined
+                      }
+                    />
+                  </div>
+                ) : hasReviewedVisual ? (
+                  <div className="mt-5">
+                    <LessonVisual subject={topic.questionSubject} />
                   </div>
                 ) : (
                   <div className="mt-5 grid min-h-48 place-items-center rounded-md border border-dashed bg-muted/20 p-6 text-center">
@@ -216,20 +359,39 @@ export default function LearningWorkspace() {
                   </div>
                 )}
                 <p className="mt-4 text-xs leading-5 text-muted-foreground">
-                  Reusable diagrams and models will be added to topics after scientific review.
+                  Diagrams are schematic and not drawn to scale. Use the
+                  equations and sign conventions shown in the lesson.
                 </p>
               </section>
             </TabsContent>
 
+            <TabsContent value="ai-tutor" className="mt-6">
+              <TopicTutor
+                key={topic.id}
+                subject={subject}
+                topic={topic}
+                lessonContext={tutorLessonContext}
+                simulationContext={
+                  isSolidFrictionTopic ? simulationContext : undefined
+                }
+              />
+            </TabsContent>
+
             <TabsContent value="past-questions" className="mt-6">
               <div className="mb-4">
-                <h2 className="text-lg font-bold">Verified past questions</h2>
+                <h2 className="text-lg font-bold">Past questions & source notes</h2>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  Only questions with a checked source and year appear here.
+                  Source status is shown for every past-paper reference; unverified
+                  citations are not presented as authenticated exam questions.
                 </p>
               </div>
-              {verifiedQuestions.length > 0 ? (
+              {physicsContent?.references.length || verifiedQuestions.length ? (
                 <div className="space-y-4">
+                  {physicsContent && (
+                    <PhysicsQuestionReferences
+                      references={physicsContent.references}
+                    />
+                  )}
                   {verifiedQuestions.map((question) => (
                     <QuestionReview key={question.id} q={question} />
                   ))}
@@ -271,6 +433,126 @@ export default function LearningWorkspace() {
             </TabsContent>
           </Tabs>
         </section>
+
+        <aside className="hidden space-y-4 xl:block" aria-label="Topic tools">
+          <section className="rounded-lg border bg-card p-4">
+            <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              Study tools
+            </h2>
+            <div className="mt-3 grid gap-1">
+              {[
+                ['learn', 'Learn'],
+                ['visualize', 'Visualize'],
+                ['ai-tutor', 'AI Tutor'],
+                ['practice', 'Practice'],
+                ['past-questions', 'Past questions'],
+              ].map(([value, label]) => (
+                <Button
+                  key={value}
+                  type="button"
+                  variant={activeTab === value ? 'secondary' : 'ghost'}
+                  className="justify-start"
+                  onClick={() => setActiveTab(value)}
+                >
+                  {label}
+                </Button>
+              ))}
+            </div>
+          </section>
+
+          <section className="rounded-lg border bg-card p-4">
+            <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              On this lesson
+            </h2>
+            <ul className="mt-3 space-y-2">
+              {physicsContent?.sections.map((section) => (
+                <li key={section.heading}>
+                  <a
+                    href={`#lesson-section-${curriculumSlug(section.heading)}`}
+                    className="text-xs leading-5 text-muted-foreground hover:text-foreground"
+                  >
+                    {section.heading}
+                  </a>
+                </li>
+              )) ?? (
+                <li>
+                  <a
+                    href="#topic-notes-heading"
+                    className="text-xs leading-5 text-muted-foreground hover:text-foreground"
+                  >
+                    {topic.name} notes and questions
+                  </a>
+                </li>
+              )}
+            </ul>
+          </section>
+
+          <section className="rounded-lg border bg-card p-4">
+            <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              Quick formulas
+            </h2>
+            {physicsContent?.sections.some(
+              (section) => section.equations?.length,
+            ) ? (
+              <ul className="mt-3 space-y-2">
+                {physicsContent.sections
+                  .flatMap((section) => section.equations ?? [])
+                  .map((equation) => (
+                    <li
+                      key={equation}
+                      className="rounded-md bg-muted/60 px-2 py-2 font-mono text-xs"
+                    >
+                      {equation}
+                    </li>
+                  ))}
+              </ul>
+            ) : (
+              <p className="mt-2 text-xs leading-5 text-muted-foreground">
+                No reviewed formula reference is available for this topic yet.
+              </p>
+            )}
+          </section>
+
+          <section className="rounded-lg border bg-card p-4">
+            <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              MEC question weight
+            </h2>
+            <p className="mt-2 text-lg font-bold">
+              {currentUnit?.questions ?? '—'} questions
+            </p>
+            <p className="mt-1 text-xs leading-5 text-muted-foreground">
+              {currentUnit?.name ?? 'Unit weightage is not available.'} ·{' '}
+              {subject} ({syllabus.find((item) => item.id === subject)?.questions}{' '}
+              questions)
+            </p>
+          </section>
+
+          <section className="rounded-lg border bg-card p-4">
+            <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              Topic sequence
+            </h2>
+            <div className="mt-3 grid gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                className="justify-start whitespace-normal text-left"
+                disabled={!previousTopic}
+                onClick={() => previousTopic && changeTopic(previousTopic)}
+              >
+                {previousTopic ? `Previous: ${previousTopic.name}` : 'First available topic'}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="justify-start whitespace-normal text-left"
+                disabled={!nextTopic}
+                onClick={() => nextTopic && changeTopic(nextTopic)}
+              >
+                {nextTopic ? `Next: ${nextTopic.name}` : 'Last available topic'}
+              </Button>
+            </div>
+          </section>
+        </aside>
       </div>
     </main>
   );

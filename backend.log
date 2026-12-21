@@ -1,0 +1,48 @@
+nohup: ignoring input
+
+[7m[1m[36m NX [39m[22m[27m  [36mRunning target [1mserve[22m for project @sass-project/backend and [1m1[22m task it depends on:[39m
+
+[2m[36m[39m[22m
+
+[2m> [22m[2mnx run[22m @sass-project/backend:build
+
+[2m> [22mwebpack-cli build
+
+webpack compiled [1m[32msuccessfully[39m[22m (48a8f77cd7426ea3)
+
+[2m> [22m[2mnx run[22m @sass-project/backend:serve:development
+
+[1m[33mNX Daemon is not running. Node process will not restart automatically after file changes.[39m[22m
+[2m> [22m[2mnx run[22m @sass-project/backend:build:development
+[2m> [22mwebpack-cli build
+webpack compiled [1m[32msuccessfully[39m[22m (48a8f77cd7426ea3)
+[2m[32m[39m[22m
+[7m[1m[32m NX [39m[22m[27m  [32mSuccessfully ran target [1mbuild[22m for project @sass-project/backend[39m
+  Run duration:      2.9s
+  Cache:             0/1 hit (0%)
+  Critical path:     2.9s (1 task)
+  Recoverable time:  <1ms
+[1m[31mDebugger listening on ws://localhost:9229/8cfdddcf-4caf-4bc7-ac45-88c18dc12f94
+Debugger listening on ws://localhost:9229/8cfdddcf-4caf-4bc7-ac45-88c18dc12f94
+For help, see: https://nodejs.org/en/docs/inspector
+[39m[22m
+[EsewaService] Initialized in development mode with merchant: EPAYTEST
+GraphQL API ready at http://localhost:3333/graphql
+OPTIONS /graphql 204 3ms
+OPTIONS /graphql 204 0ms
+POST /graphql 200 219ms
+POST /graphql 200 28ms
+POST /graphql 200 31ms
+POST /graphql 200 98ms
+POST /graphql 200 19ms
+POST /graphql 200 10ms
+OPTIONS /graphql 204 1ms
+POST /graphql 200 11ms
+POST /graphql 200 9ms
+POST /graphql 200 27ms
+OPTIONS /graphql 204 5ms
+POST /graphql 200 74ms
+POST /graphql 200 15ms
+POST /graphql 200 14ms
+POST /graphql 200 14ms
+POST /graphql 200 14ms

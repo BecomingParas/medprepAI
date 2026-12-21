@@ -1,125 +1,84 @@
-export type LearningSubject = 'Physics' | 'Chemistry' | 'Biology';
+export type LearningSubject = 'Physics' | 'Chemistry' | 'Zoology' | 'Botany';
+export type QuestionSubject = 'Physics' | 'Chemistry' | 'Biology';
 
 export type LearningTopic = {
   id: string;
   name: string;
+  slug: string;
   chapter: string;
-  questionChapterAliases?: string[];
+  questionChapterAliases: string[];
   description: string;
+  subject: LearningSubject;
+  subjectSlug: string;
+  unitSlug: string;
+  questionSubject: QuestionSubject;
+  questionSubjectAliases: string[];
 };
 
 export type LearningSection = {
   id: string;
+  slug: string;
   name: string;
+  questions: number | null;
+  coverage: string;
   topics: LearningTopic[];
 };
 
 export type LearningSyllabusSubject = {
   id: LearningSubject;
+  slug: string;
   name: LearningSubject;
+  questions: number;
   sections: LearningSection[];
 };
 
-export const learningSyllabus: LearningSyllabusSubject[] = [
-  {
-    id: 'Physics',
-    name: 'Physics',
-    sections: [
-      {
-        id: 'PHYSICS_MECHANICS',
-        name: 'Mechanics',
-        topics: [
-          {
-            id: 'PHYSICS_MECHANICS_KINEMATICS',
-            name: 'Kinematics',
-            chapter: 'Kinematics',
-            description: 'Describe motion using position, velocity and acceleration.',
-          },
-          {
-            id: 'PHYSICS_MECHANICS_NEWTONS_LAWS',
-            name: "Newton's Laws",
-            chapter: "Newton's Laws",
-            questionChapterAliases: ["Newton's second law", 'Newton’s second law'],
-            description: 'Explain how forces influence the motion of objects.',
-          },
-          {
-            id: 'PHYSICS_MECHANICS_WORK_ENERGY',
-            name: 'Work & Energy',
-            chapter: 'Work and Energy',
-            description: 'Connect work, energy and changes in motion.',
-          },
-          {
-            id: 'PHYSICS_MECHANICS_ROTATION',
-            name: 'Rotational Motion',
-            chapter: 'Rotational Motion',
-            description: 'Explore angular motion, torque and rotational dynamics.',
-          },
-        ],
-      },
-    ],
-  },
-  {
-    id: 'Chemistry',
-    name: 'Chemistry',
-    sections: [
-      {
-        id: 'CHEMISTRY_FOUNDATIONS',
-        name: 'Chemistry',
-        topics: [
-          {
-            id: 'CHEMISTRY_BONDING',
-            name: 'Chemical Bonding',
-            chapter: 'Chemical bonds',
-            description: 'Explore how atoms share or transfer electrons to form bonds.',
-          },
-          {
-            id: 'CHEMISTRY_PHYSICAL',
-            name: 'Physical Chemistry',
-            chapter: 'Physical chemistry',
-            description: 'Study chemical calculations, states of matter and reactions.',
-          },
-          {
-            id: 'CHEMISTRY_ORGANIC',
-            name: 'Organic Chemistry',
-            chapter: 'Organic chemistry',
-            description: 'Explore the structures and reactions of carbon compounds.',
-          },
-        ],
-      },
-    ],
-  },
-  {
-    id: 'Biology',
-    name: 'Biology',
-    sections: [
-      {
-        id: 'BIOLOGY_FOUNDATIONS',
-        name: 'Biology',
-        topics: [
-          {
-            id: 'BIOLOGY_CELLS',
-            name: 'Cell Biology',
-            chapter: 'Cell biology',
-            description: 'Explore cell structures, organelles and cell division.',
-          },
-          {
-            id: 'BIOLOGY_HUMAN_PHYSIOLOGY',
-            name: 'Human Physiology',
-            chapter: 'Human physiology',
-            questionChapterAliases: ['Human biology and physiology'],
-            description: 'Study the systems that support the function of the human body.',
-          },
-          {
-            id: 'BIOLOGY_HEART_CIRCULATION',
-            name: 'Heart & Circulation',
-            chapter: 'Heart and circulation',
-            questionChapterAliases: ['Heart & circulation'],
-            description: 'Trace how blood moves through the pulmonary and systemic circuits.',
-          },
-        ],
-      },
-    ],
-  },
-];
+export function curriculumSlug(value: string): string {
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+}
 
-export const defaultTopic = learningSyllabus[0].sections[0].topics[1];
+export function getLearningSubject(
+  syllabus: LearningSyllabusSubject[],
+  slug: string,
+) {
+  return syllabus.find((subject) => subject.slug === slug);
+}
+
+export function getLearningUnit(
+  syllabus: LearningSyllabusSubject[],
+  subjectSlug: string,
+  unitSlug: string,
+) {
+  const subject = getLearningSubject(syllabus, subjectSlug);
+  const unit = subject?.sections.find((section) => section.slug === unitSlug);
+  return subject && unit ? { subject, unit } : undefined;
+}
+
+export function getLearningTopic(
+  syllabus: LearningSyllabusSubject[],
+  subjectSlug: string,
+  unitSlug: string,
+  topicSlug: string,
+) {
+  const parent = getLearningUnit(syllabus, subjectSlug, unitSlug);
+  const topic = parent?.unit.topics.find((item) => item.slug === topicSlug);
+  return parent && topic ? { ...parent, topic } : undefined;
+}
+
+export function getLearningSubjectPath(subject: LearningSyllabusSubject) {
+  return `/learn/${subject.slug}`;
+}
+
+export function getLearningUnitPath(
+  subject: LearningSyllabusSubject,
+  unit: LearningSection,
+) {
+  return `/learn/${subject.slug}/${unit.slug}`;
+}
+
+export function getLearningTopicPath(topic: LearningTopic) {
+  return `/learn/${topic.subjectSlug}/${topic.unitSlug}/${topic.slug}`;
+}

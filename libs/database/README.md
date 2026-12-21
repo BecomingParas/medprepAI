@@ -19,13 +19,20 @@ Shared PostgreSQL access for the workspace, using Prisma ORM 7.
    npm run db:push
    ```
 
-The schema includes the Better Auth persistence models and the existing LMS
-entities. Migrations live under `prisma/migrations`. When changing the schema,
-create and apply a migration:
+The schema includes the Better Auth persistence models, LMS entities, the
+entrance-program catalog, and editable MEC syllabus groups. Catalog programs
+and syllabus groups are published to students from the database; the seed adds
+the current catalog and syllabus as initial published content. Migrations live
+under `prisma/migrations`. When changing the schema, create and apply a
+migration:
 
 ```sh
 npm run db:migrate -- --name describe_your_change
 ```
+
+The student dashboard stores each learner's daily question target in
+`LearningPreference`; apply the corresponding migration before using that
+setting in an existing database.
 
 The generated client is exported as `prisma` from `@sass-project/database`.
 The local todo UI is shared and currently has no authentication.

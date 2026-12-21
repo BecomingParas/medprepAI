@@ -21,6 +21,13 @@ export type QuestionInput = {
   source_url: string | null;
   source_year: number | null;
   source_notes: string | null;
+  source_exam: string | null;
+  source_set: string | null;
+  source_question_number: string | null;
+  source_origin: string | null;
+  cognitive_level: string | null;
+  review_status: string;
+  mec_topic_code: string | null;
 };
 
 export type ChapterInput = {

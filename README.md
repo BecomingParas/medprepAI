@@ -138,8 +138,8 @@ sign-in is optional; configure both `GOOGLE_CLIENT_ID` and
 `GOOGLE_CLIENT_SECRET` and register
 `http://localhost:3000/api/auth/callback/google` as an authorized redirect URI
 in Google Cloud to enable it. The connection settings must match the PostgreSQL
-service in `compose.yaml` (database `saas_project`, user `devuser`, host port
-`5433`). Keep the generated `.env` local; it is ignored by Git. Do not commit
+service in `compose.yaml` (database `medprepai`, user `devuser`, host port
+`5434`). Keep the generated `.env` local; it is ignored by Git. Do not commit
 credentials, production connection strings, or private API keys.
 
 The web app uses `http://localhost:3333/graphql` by default. To use a different
@@ -439,7 +439,7 @@ configuration.
 ### PostgreSQL does not start
 
 - Make sure Docker is running.
-- Check whether another process is using port `5433`.
+- Check whether another process is using port `5434`.
 - Inspect container output with `yarn db:logs`.
 - Confirm `.env` has a `DATABASE_URL` consistent with the Compose database,
   user, password, and host port.

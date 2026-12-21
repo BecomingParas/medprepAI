@@ -11,9 +11,13 @@ import type { LearningSubject, LearningTopic } from '../data/syllabus';
 export function TopicTutor({
   subject,
   topic,
+  lessonContext,
+  simulationContext,
 }: {
   subject: LearningSubject;
   topic: LearningTopic;
+  lessonContext?: string;
+  simulationContext?: string;
 }) {
   const [question, setQuestion] = useState('');
   const [messages, setMessages] = useState<TutorMessage[]>([]);
@@ -24,11 +28,17 @@ export function TopicTutor({
     const text = question.trim();
     if (!text || busy) return;
 
+    const context = simulationContext?.trim()
+      ? `\nDeterministic simulation context (use these calculated results rather than recalculating):\n${simulationContext}`
+      : '';
+    const lesson = lessonContext?.trim()
+      ? `\n\nUse this curriculum and lesson context when answering. Do not claim this material is an official MEC question unless its source is marked verified:\n${lessonContext}`
+      : '';
     const conversation = [
       ...messages,
       {
         role: 'user' as const,
-        content: `I'm studying syllabus topic ${topic.id} (${subject} / ${topic.name}). Please answer at an entrance-exam level. ${text}`,
+        content: `I'm studying syllabus topic ${topic.id} (${subject} / ${topic.name}). Please answer at an entrance-exam level.${context}${lesson}\n\nStudent question: ${text}`,
       },
     ];
     setMessages(conversation);
@@ -58,7 +68,8 @@ export function TopicTutor({
             AI Study Assistant
           </h2>
           <p className="mt-1 text-xs leading-5 text-muted-foreground">
-            Ask about {topic.name}. AI responses may need checking against your syllabus.
+            Ask about {topic.name}. Responses are AI-generated and should be
+            checked against the current official syllabus.
           </p>
         </div>
       </div>

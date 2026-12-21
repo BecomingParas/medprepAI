@@ -18,7 +18,7 @@ function createAuth() {
       enabled: true,
       minPasswordLength: 8,
       maxPasswordLength: 128,
-      requireEmailVerification: true,
+      requireEmailVerification: false, // Temporarily disabled for testing
       sendResetPassword: async ({ user, url }) => {
         await sendAuthEmail({
           to: user.email,

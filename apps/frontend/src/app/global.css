@@ -128,6 +128,15 @@
 .learning-content section.rounded-2xl { box-shadow: var(--shadow-card); }
 .study-option { min-height: 3.25rem; height: auto; white-space: normal; justify-content: flex-start; text-align: left; }
 @media (max-width: 767px) { .learning-content { padding: 1.25rem; } }
+
+.sidebar-scrollbar-hidden {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.sidebar-scrollbar-hidden::-webkit-scrollbar {
+  display: none;
+}
 @keyframes gradient-flow {
   0%, 100% { background-position: 0% 50%; }
   50% { background-position: 100% 50%; }

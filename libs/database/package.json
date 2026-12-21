@@ -13,10 +13,16 @@
     },
     "./package.json": "./package.json"
   },
+  "scripts": {
+    "seed": "tsx prisma/seed.ts"
+  },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.0",
     "@prisma/client": "^7.10.0",
     "@sass-project/shared": "0.0.1",
     "pg": "^8.16.3"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.2"
   }
 }

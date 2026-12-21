@@ -3,12 +3,11 @@ import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { AuthorizationError, requirePermission } from '@sass-project/auth';
 import { PERMISSIONS } from '@sass-project/shared';
-import Admin from '@/features/pages/admin';
+import AdminDashboard from '@/features/pages/admin-dashboard';
 
 export const metadata: Metadata = {
-  title: 'Administration',
-  description:
-    'Manage MedPrep AI Nepal questions, chapters and verified past-paper provenance.',
+  title: 'Admin dashboard | MedPrep AI Nepal',
+  description: 'Manage courses and learning content in MedPrep AI Nepal.',
 };
 
 export default async function Page() {
@@ -23,5 +22,5 @@ export default async function Page() {
     throw error;
   }
 
-  return <Admin />;
+  return <AdminDashboard />;
 }

@@ -460,7 +460,7 @@
 			"command": "bash",
 			"args": [
 				"-lc",
-				"DATABASE_URL='postgresql://devuser:devpassword@localhost:5433/saas_project?schema=public' npx prisma migrate dev --name init_todos --config libs/database/prisma.config.ts"
+				"DATABASE_URL='postgresql://devuser:devpassword@localhost:5434/medprepai?schema=public' npx prisma migrate dev --name init_todos --config libs/database/prisma.config.ts"
 			],
 			"isBackground": false,
 			"problemMatcher": []
@@ -492,13 +492,13 @@
 				"-d",
 				"postgres",
 				"-tAc",
-				"SELECT 1 FROM pg_database WHERE datname='saas_project'"
+				"SELECT 1 FROM pg_database WHERE datname='medprepai'"
 			],
 			"isBackground": false,
 			"problemMatcher": []
 		},
 		{
-			"label": "Create saas_project in local Postgres",
+			"label": "Create medprepai in local Postgres",
 			"type": "shell",
 			"command": "docker",
 			"args": [
@@ -509,7 +509,7 @@
 				"createdb",
 				"-U",
 				"devuser",
-				"saas_project"
+				"medprepai"
 			],
 			"isBackground": false,
 			"problemMatcher": []
@@ -526,12 +526,12 @@
 			"problemMatcher": []
 		},
 		{
-			"label": "Apply todo migration to saas_project",
+			"label": "Apply todo migration to medprepai",
 			"type": "shell",
 			"command": "bash",
 			"args": [
 				"-lc",
-				"DATABASE_URL='postgresql://devuser:devpassword@localhost:5433/saas_project?schema=public' npx prisma migrate dev --config libs/database/prisma.config.ts"
+				"DATABASE_URL='postgresql://devuser:devpassword@localhost:5434/medprepai?schema=public' npx prisma migrate dev --config libs/database/prisma.config.ts"
 			],
 			"isBackground": false,
 			"problemMatcher": []
@@ -611,7 +611,7 @@
 			"command": "bash",
 			"args": [
 				"-lc",
-				"DATABASE_URL='postgresql://devuser:devpassword@localhost:5433/saas_project?schema=public' npx prisma migrate status --config libs/database/prisma.config.ts"
+				"DATABASE_URL='postgresql://devuser:devpassword@localhost:5434/medprepai?schema=public' npx prisma migrate status --config libs/database/prisma.config.ts"
 			],
 			"isBackground": false,
 			"problemMatcher": []
@@ -1145,7 +1145,7 @@
 			"command": "bash",
 			"args": [
 				"-lc",
-				"DATABASE_URL='postgresql://devuser:devpassword@localhost:5433/saas_project?schema=public' npx prisma migrate status --config libs/database/prisma.config.ts"
+				"DATABASE_URL='postgresql://devuser:devpassword@localhost:5434/medprepai?schema=public' npx prisma migrate status --config libs/database/prisma.config.ts"
 			],
 			"isBackground": false,
 			"problemMatcher": []
@@ -1188,6 +1188,19 @@
 			],
 			"isBackground": false,
 			"problemMatcher": []
+		},
+		{
+			"label": "Verify frozen Yarn workspace install",
+			"type": "shell",
+			"command": "yarn",
+			"args": [
+				"install",
+				"--frozen-lockfile",
+				"--ignore-scripts"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "test"
 		}
 	]
 }
