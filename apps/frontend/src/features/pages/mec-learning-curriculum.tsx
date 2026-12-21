@@ -9,6 +9,8 @@ import {
   getLearningTopicPath,
   getLearningUnitPath,
 } from '@/features/learning/data/syllabus';
+import MecLearningModuleContent from '@/features/learning/components/MecLearningModuleContent';
+import type { MecLearningModule } from '@/lib/learning';
 
 export function MecSubjectLearningPage({
   subject,
@@ -76,9 +78,13 @@ export function MecSubjectLearningPage({
 export function MecUnitLearningPage({
   subject,
   unit,
+  module,
+  unitNodeCode,
 }: {
   subject: LearningSyllabusSubject;
   unit: LearningSection;
+  module?: MecLearningModule | null;
+  unitNodeCode?: string;
 }) {
   return (
     <main className="min-h-screen bg-background">
@@ -122,6 +128,12 @@ export function MecUnitLearningPage({
               </div>
             </header>
 
+            {module && unitNodeCode ? (
+              <MecLearningModuleContent
+                module={module}
+                unitNodeCode={unitNodeCode}
+              />
+            ) : (
             <section aria-labelledby="available-topics-heading" className="mt-8">
               <p className="text-xs font-semibold uppercase tracking-widest text-primary">
                 Learning materials
@@ -186,6 +198,7 @@ export function MecUnitLearningPage({
                 </div>
               )}
             </section>
+            )}
           </div>
 
           <aside className="h-fit rounded-xl border bg-card p-5">

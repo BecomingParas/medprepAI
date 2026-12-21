@@ -67,6 +67,13 @@ const managementAreas = [
     icon: FileText,
   },
   {
+    href: '/admin/mec-learning',
+    title: 'MEC learning content',
+    description:
+      'Review and edit MEC lesson notes, objectives, resources, and publication status.',
+    icon: BookOpen,
+  },
+  {
     href: '/admin/students',
     title: 'Students',
     description:

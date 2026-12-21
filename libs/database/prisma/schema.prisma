@@ -44,6 +44,7 @@ model User {
   // Question bank 
   attempts         Attempt[]
   bookmarks        Bookmark[]
+  mecLearningStates MecLearningSectionState[]
   studySessions    StudySession[]
   mockExamsCreated MockExam[]        @relation("MockExamCreator")
   mockExamAttempts MockExamAttempt[]
@@ -156,6 +157,7 @@ model Question {
   lessonQuestions   LessonQuestion[]
   mockExamQuestions MockExamQuestion[]
   syllabusLinks     QuestionSyllabusNode[]
+  objectiveLinks    MecLearningObjectiveQuestion[]
   chapterRecord     Chapter            @relation(fields: [chapterId], references: [id], onDelete: Restrict)
 
   @@index([chapterId, isArchived])
@@ -395,6 +397,18 @@ enum QuestionOrigin {
   AI_GENERATED
 }
 
+enum MecLearningContentStatus {
+  DRAFT
+  IN_REVIEW
+  PUBLISHED
+}
+
+enum MecLearningResourceType {
+  FIGURE
+  REFERENCE
+  EXTERNAL_LINK
+}
+
 model MecSyllabusRevision {
   id              String                    @id @default(uuid()) @db.Uuid
   code            String                    @unique @db.VarChar(80)
@@ -430,6 +444,7 @@ model MecSyllabusNode {
   parent               MecSyllabusNode?       @relation("MecSyllabusTree", fields: [parentId], references: [id], onDelete: Cascade)
   children             MecSyllabusNode[]      @relation("MecSyllabusTree")
   questionLinks        QuestionSyllabusNode[]
+  learningModule       MecLearningModule?
   blueprintAllocations MecBlueprintAllocation[]
   mockExamQuestions    MockExamQuestion[]
   createdAt            DateTime               @default(now()) @db.Timestamptz(3)
@@ -449,6 +464,147 @@ model QuestionSyllabusNode {
 
   @@id([questionId, syllabusNodeId])
   @@index([syllabusNodeId, isPrimary])
+}
+
+model MecLearningModule {
+  id            String                    @id @default(uuid()) @db.Uuid
+  unitNodeId    String                    @unique @db.Uuid
+  title         String                    @db.VarChar(240)
+  introduction  String
+  status        MecLearningContentStatus  @default(DRAFT)
+  reviewNotes   String?
+  unitNode      MecSyllabusNode           @relation(fields: [unitNodeId], references: [id], onDelete: Cascade)
+  sections      MecLearningSection[]
+  resources     MecLearningResource[]
+  createdAt     DateTime                  @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime                  @updatedAt @db.Timestamptz(3)
+
+  @@index([status, updatedAt])
+}
+
+model MecLearningSection {
+  id                    String                          @id @default(uuid()) @db.Uuid
+  moduleId              String                          @db.Uuid
+  slug                  String                          @db.VarChar(180)
+  title                 String                          @db.VarChar(220)
+  definition            String
+  studyNotes            String
+  examFocus             String
+  commonMisconceptions  String
+  position              Int                             @default(0)
+  module                MecLearningModule               @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  objectives            MecLearningObjective[]
+  resources             MecLearningResource[]
+  comparisonTables      MecLearningComparisonTable[]
+  flashcards            MecLearningFlashcard[]
+  studentStates         MecLearningSectionState[]
+  createdAt             DateTime                        @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime                        @updatedAt @db.Timestamptz(3)
+
+  @@unique([moduleId, slug])
+  @@unique([moduleId, position])
+  @@index([moduleId])
+}
+
+model MecLearningObjective {
+  id           String                           @id @default(uuid()) @db.Uuid
+  sectionId    String                           @db.Uuid
+  code         String                           @db.VarChar(80)
+  statement    String
+  position     Int                              @default(0)
+  section      MecLearningSection              @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  questionLinks MecLearningObjectiveQuestion[]
+
+  @@unique([sectionId, code])
+  @@index([sectionId, position])
+}
+
+model MecLearningObjectiveQuestion {
+  objectiveId String                @db.Uuid
+  questionId  String                @db.Uuid
+  objective   MecLearningObjective  @relation(fields: [objectiveId], references: [id], onDelete: Cascade)
+  question    Question              @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@id([objectiveId, questionId])
+  @@index([questionId])
+}
+
+model MecLearningResource {
+  id           String                    @id @default(uuid()) @db.Uuid
+  moduleId     String                    @db.Uuid
+  sectionId    String?                   @db.Uuid
+  type         MecLearningResourceType
+  title        String                    @db.VarChar(240)
+  url          String?
+  citation     String?
+  caption      String?
+  altText      String?
+  attribution  String?
+  license      String?
+  isVerified   Boolean                   @default(false)
+  position     Int                       @default(0)
+  module       MecLearningModule         @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  section      MecLearningSection?       @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  createdAt    DateTime                  @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime                  @updatedAt @db.Timestamptz(3)
+
+  @@index([moduleId, position])
+  @@index([sectionId, position])
+  @@index([type, isVerified])
+}
+
+model MecLearningComparisonTable {
+  id           String                          @id @default(uuid()) @db.Uuid
+  sectionId    String                          @db.Uuid
+  title        String                          @db.VarChar(240)
+  leftHeading  String                          @db.VarChar(180)
+  rightHeading String                          @db.VarChar(180)
+  position     Int                             @default(0)
+  section      MecLearningSection              @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  rows         MecLearningComparisonTableRow[]
+
+  @@index([sectionId, position])
+}
+
+model MecLearningComparisonTableRow {
+  id         String                    @id @default(uuid()) @db.Uuid
+  tableId    String                    @db.Uuid
+  criterion  String                    @db.VarChar(180)
+  leftValue  String
+  rightValue String
+  position   Int                       @default(0)
+  table      MecLearningComparisonTable @relation(fields: [tableId], references: [id], onDelete: Cascade)
+
+  @@index([tableId, position])
+}
+
+model MecLearningFlashcard {
+  id        String               @id @default(uuid()) @db.Uuid
+  sectionId String               @db.Uuid
+  front     String
+  back      String
+  position  Int                  @default(0)
+  section   MecLearningSection   @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+
+  @@index([sectionId, position])
+}
+
+model MecLearningSectionState {
+  userId         String               @db.Text
+  sectionId      String               @db.Uuid
+  isBookmarked   Boolean              @default(false)
+  isCompleted    Boolean              @default(false)
+  completedAt    DateTime?            @db.Timestamptz(3)
+  note           String?
+  lastAccessedAt DateTime             @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime             @updatedAt @db.Timestamptz(3)
+  user           User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  section        MecLearningSection  @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+
+  @@id([userId, sectionId])
+  @@index([userId, isCompleted])
+  @@index([userId, isBookmarked])
+  @@index([sectionId])
 }
 
 model MecExamBlueprint {

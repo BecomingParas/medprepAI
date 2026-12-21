@@ -4,7 +4,10 @@ import { Suspense } from 'react';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import LearningWorkspace from '@/features/learning/components/LearningWorkspace';
-import { mecLearningSyllabusOptions } from '@/lib/learning';
+import {
+  mecLearningModuleOptions,
+  mecLearningSyllabusOptions,
+} from '@/lib/learning';
 import {
   getLearningSubject,
   getLearningTopic,
@@ -61,6 +64,13 @@ export function MecUnitRoute({
   unitSlug: string;
 }) {
   const query = useQuery(mecLearningSyllabusOptions());
+  const isEvolutionaryBiology =
+    subjectSlug === 'zoology' && unitSlug === 'evolutionary-biology';
+  const unitNodeCode = `group-1/${subjectSlug}/${unitSlug}`;
+  const moduleQuery = useQuery({
+    ...mecLearningModuleOptions(unitNodeCode),
+    enabled: isEvolutionaryBiology,
+  });
   if (query.isPending) return <CurriculumStatus message="Loading MEC unit…" />;
   if (query.isError && !query.data) {
     return (
@@ -77,7 +87,25 @@ export function MecUnitRoute({
       <CurriculumStatus message="This MEC unit is not available in the published syllabus." />
     );
   }
-  return <MecUnitLearningPage subject={result.subject} unit={result.unit} />;
+  if (isEvolutionaryBiology && moduleQuery.isPending) {
+    return <CurriculumStatus message="Loading Evolutionary Biology study module…" />;
+  }
+  if (isEvolutionaryBiology && moduleQuery.isError && !moduleQuery.data) {
+    return (
+      <CurriculumStatus
+        message="Could not load the Evolutionary Biology module"
+        error={moduleQuery.error.message}
+      />
+    );
+  }
+  return (
+    <MecUnitLearningPage
+      subject={result.subject}
+      unit={result.unit}
+      module={isEvolutionaryBiology ? moduleQuery.data : null}
+      unitNodeCode={unitNodeCode}
+    />
+  );
 }
 
 export function MecTopicRoute({

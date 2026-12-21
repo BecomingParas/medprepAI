@@ -12,6 +12,11 @@ import {
   END_STUDY_SESSION_MUTATION,
   START_MOCK_EXAM_MUTATION,
   START_MEC_GROUP_I_MOCK_EXAM_MUTATION,
+  MEC_LEARNING_MODULE_QUERY,
+  ADMIN_MEC_LEARNING_MODULE_QUERY,
+  SAVE_MEC_LEARNING_SECTION_MUTATION,
+  SET_MEC_LEARNING_MODULE_STATUS_MUTATION,
+  SET_MEC_LEARNING_SECTION_STATE_MUTATION,
   MEC_LEARNING_SYLLABUS_QUERY,
   SUBMIT_MOCK_EXAM_MUTATION,
   MEC_GROUP_I_SYLLABUS_QUERY,
@@ -86,6 +91,70 @@ export const learningOptions = () =>
 
 export type Question = LearningData['questions'][number];
 
+export type MecLearningSectionState = {
+  isBookmarked: boolean;
+  isCompleted: boolean;
+  completedAt: string | null;
+  note: string | null;
+  lastAccessedAt: string;
+};
+
+export type MecLearningResource = {
+  id: string;
+  type: 'FIGURE' | 'REFERENCE' | 'EXTERNAL_LINK';
+  title: string;
+  url: string | null;
+  citation: string | null;
+  caption: string | null;
+  altText: string | null;
+  attribution: string | null;
+  license: string | null;
+  isVerified: boolean;
+  position: number;
+};
+
+export type MecLearningModule = {
+  id: string;
+  title: string;
+  introduction: string;
+  status: 'DRAFT' | 'IN_REVIEW' | 'PUBLISHED';
+  reviewNotes: string | null;
+  resources: MecLearningResource[];
+  sections: {
+    id: string;
+    slug: string;
+    title: string;
+    definition: string;
+    studyNotes: string;
+    examFocus: string;
+    commonMisconceptions: string;
+    position: number;
+    objectives: {
+      id: string;
+      code: string;
+      statement: string;
+      position: number;
+      questions: Question[];
+    }[];
+    resources: MecLearningResource[];
+    comparisonTables: {
+      id: string;
+      title: string;
+      leftHeading: string;
+      rightHeading: string;
+      rows: {
+        id: string;
+        criterion: string;
+        leftValue: string;
+        rightValue: string;
+        position: number;
+      }[];
+    }[];
+    flashcards: { id: string; front: string; back: string; position: number }[];
+    state: MecLearningSectionState | null;
+  }[];
+};
+
 export function optionsOf(question: Question): string[] {
   return question.options;
 }
@@ -144,6 +213,68 @@ export const mecLearningSyllabusOptions = () =>
     queryFn: readMecLearningSyllabus,
     staleTime: 60_000,
   });
+
+export async function readMecLearningModule(
+  unitNodeCode: string,
+  admin = false,
+): Promise<MecLearningModule | null> {
+  if (admin) {
+    const result = await graphqlRequest<{
+      adminMecLearningModule: MecLearningModule | null;
+    }>(ADMIN_MEC_LEARNING_MODULE_QUERY, { unitNodeCode });
+    return result.adminMecLearningModule;
+  }
+  const result = await graphqlRequest<{
+    mecLearningModule: MecLearningModule | null;
+  }>(MEC_LEARNING_MODULE_QUERY, { unitNodeCode });
+  return result.mecLearningModule;
+}
+
+export const mecLearningModuleOptions = (
+  unitNodeCode: string,
+  admin = false,
+) =>
+  queryOptions({
+    queryKey: ['mec-learning-module', unitNodeCode, admin],
+    queryFn: () => readMecLearningModule(unitNodeCode, admin),
+    staleTime: 30_000,
+  });
+
+export async function saveMecLearningSection(input: {
+  id: string;
+  title: string;
+  definition: string;
+  studyNotes: string;
+  examFocus: string;
+  commonMisconceptions: string;
+}): Promise<void> {
+  await graphqlRequest<{ saveMecLearningSection: boolean }>(
+    SAVE_MEC_LEARNING_SECTION_MUTATION,
+    { input },
+  );
+}
+
+export async function setMecLearningModuleStatus(
+  unitNodeCode: string,
+  status: MecLearningModule['status'],
+): Promise<void> {
+  await graphqlRequest<{ setMecLearningModuleStatus: boolean }>(
+    SET_MEC_LEARNING_MODULE_STATUS_MUTATION,
+    { unitNodeCode, status },
+  );
+}
+
+export async function setMecLearningSectionState(input: {
+  sectionId: string;
+  isBookmarked?: boolean;
+  isCompleted?: boolean;
+  note?: string;
+}): Promise<MecLearningSectionState> {
+  const result = await graphqlRequest<{
+    setMecLearningSectionState: MecLearningSectionState;
+  }>(SET_MEC_LEARNING_SECTION_STATE_MUTATION, input);
+  return result.setMecLearningSectionState;
+}
 
 export type DashboardAnalytics = {
   totalQuestionsAttempted: number;

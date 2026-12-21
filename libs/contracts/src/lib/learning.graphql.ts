@@ -303,6 +303,106 @@ export const learningTypeDefs = `#graphql
     topics: [MecLearningTopic!]!
   }
 
+  enum MecLearningContentStatus {
+    DRAFT
+    IN_REVIEW
+    PUBLISHED
+  }
+
+  enum MecLearningResourceType {
+    FIGURE
+    REFERENCE
+    EXTERNAL_LINK
+  }
+
+  type MecLearningModule {
+    id: ID!
+    title: String!
+    introduction: String!
+    status: MecLearningContentStatus!
+    reviewNotes: String
+    sections: [MecLearningSection!]!
+    resources: [MecLearningResource!]!
+  }
+
+  type MecLearningSection {
+    id: ID!
+    slug: String!
+    title: String!
+    definition: String!
+    studyNotes: String!
+    examFocus: String!
+    commonMisconceptions: String!
+    position: Int!
+    objectives: [MecLearningObjective!]!
+    resources: [MecLearningResource!]!
+    comparisonTables: [MecLearningComparisonTable!]!
+    flashcards: [MecLearningFlashcard!]!
+    state: MecLearningSectionState
+  }
+
+  type MecLearningObjective {
+    id: ID!
+    code: String!
+    statement: String!
+    position: Int!
+    questions: [LearningQuestion!]!
+  }
+
+  type MecLearningResource {
+    id: ID!
+    type: MecLearningResourceType!
+    title: String!
+    url: String
+    citation: String
+    caption: String
+    altText: String
+    attribution: String
+    license: String
+    isVerified: Boolean!
+    position: Int!
+  }
+
+  type MecLearningComparisonTable {
+    id: ID!
+    title: String!
+    leftHeading: String!
+    rightHeading: String!
+    rows: [MecLearningComparisonTableRow!]!
+  }
+
+  type MecLearningComparisonTableRow {
+    id: ID!
+    criterion: String!
+    leftValue: String!
+    rightValue: String!
+    position: Int!
+  }
+
+  type MecLearningFlashcard {
+    id: ID!
+    front: String!
+    back: String!
+    position: Int!
+  }
+
+  type MecLearningSectionState {
+    isBookmarked: Boolean!
+    isCompleted: Boolean!
+    completedAt: String
+    note: String
+    lastAccessedAt: String!
+  }
+
+  input MecLearningSectionInput {
+    id: ID!
+    title: String!
+    definition: String!
+    studyNotes: String!
+    examFocus: String!
+    commonMisconceptions: String!
+  }
+
   type MecLearningSubject {
     id: String!
     slug: String!
@@ -454,6 +554,8 @@ export const learningTypeDefs = `#graphql
     adminEntranceSyllabusGroups: [EntranceSyllabusGroup!]!
     mecGroupISyllabus: MecGroupISyllabus
     mecLearningSyllabus: [MecLearningSubject!]!
+    mecLearningModule(unitNodeCode: String!): MecLearningModule
+    adminMecLearningModule(unitNodeCode: String!): MecLearningModule
   }
 
   extend type Mutation {
@@ -477,6 +579,9 @@ export const learningTypeDefs = `#graphql
     deleteCatalogProgram(id: ID!): Boolean!
     saveEntranceSyllabusGroup(input: EntranceSyllabusGroupInput!): Boolean!
     deleteEntranceSyllabusGroup(id: ID!): Boolean!
+    saveMecLearningSection(input: MecLearningSectionInput!): Boolean!
+    setMecLearningModuleStatus(unitNodeCode: String!, status: MecLearningContentStatus!): Boolean!
+    setMecLearningSectionState(sectionId: ID!, isBookmarked: Boolean, isCompleted: Boolean, note: String): MecLearningSectionState!
   }
 `;
 
@@ -596,6 +701,60 @@ export const MEC_LEARNING_SYLLABUS_QUERY = `query MecLearningSyllabus {
         subject subjectSlug unitSlug questionSubject questionSubjectAliases
       }
     }
+  }
+}`;
+
+const MEC_LEARNING_MODULE_FIELDS = `
+  id title introduction status reviewNotes
+  sections {
+    id slug title definition studyNotes examFocus commonMisconceptions position
+    objectives {
+      id code statement position
+      questions {
+        id subject chapter difficulty stem options correct_index explanation image_url
+        provenance source_title source_url source_year source_notes source_exam
+        source_set source_question_number source_origin cognitive_level review_status
+        mec_topic_code visual_prompt is_archived
+      }
+    }
+    resources {
+      id type title url citation caption altText attribution license isVerified position
+    }
+    comparisonTables {
+      id title leftHeading rightHeading
+      rows { id criterion leftValue rightValue position }
+    }
+    flashcards { id front back position }
+    state { isBookmarked isCompleted completedAt note lastAccessedAt }
+  }
+  resources {
+    id type title url citation caption altText attribution license isVerified position
+  }
+`;
+
+export const MEC_LEARNING_MODULE_QUERY = `query MecLearningModule($unitNodeCode: String!) {
+  mecLearningModule(unitNodeCode: $unitNodeCode) {
+    ${MEC_LEARNING_MODULE_FIELDS}
+  }
+}`;
+
+export const ADMIN_MEC_LEARNING_MODULE_QUERY = `query AdminMecLearningModule($unitNodeCode: String!) {
+  adminMecLearningModule(unitNodeCode: $unitNodeCode) {
+    ${MEC_LEARNING_MODULE_FIELDS}
+  }
+}`;
+
+export const SAVE_MEC_LEARNING_SECTION_MUTATION = `mutation SaveMecLearningSection($input: MecLearningSectionInput!) {
+  saveMecLearningSection(input: $input)
+}`;
+
+export const SET_MEC_LEARNING_MODULE_STATUS_MUTATION = `mutation SetMecLearningModuleStatus($unitNodeCode: String!, $status: MecLearningContentStatus!) {
+  setMecLearningModuleStatus(unitNodeCode: $unitNodeCode, status: $status)
+}`;
+
+export const SET_MEC_LEARNING_SECTION_STATE_MUTATION = `mutation SetMecLearningSectionState($sectionId: ID!, $isBookmarked: Boolean, $isCompleted: Boolean, $note: String) {
+  setMecLearningSectionState(sectionId: $sectionId, isBookmarked: $isBookmarked, isCompleted: $isCompleted, note: $note) {
+    isBookmarked isCompleted completedAt note lastAccessedAt
   }
 }`;
 
