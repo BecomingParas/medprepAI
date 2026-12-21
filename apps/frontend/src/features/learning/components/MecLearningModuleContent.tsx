@@ -149,7 +149,12 @@ export default function MecLearningModuleContent({
                 <h4 className="font-semibold">Measurable learning objectives</h4>
                 <ul className="mt-2 list-disc space-y-2 pl-5 text-sm leading-6">
                   {section.objectives.map((objective) => (
-                    <li key={objective.id}>{objective.statement}</li>
+                    <li key={objective.id}>
+                      <ObjectiveStatement
+                        statement={objective.statement}
+                        questions={objective.questions}
+                      />
+                    </li>
                   ))}
                 </ul>
               </section>
@@ -225,7 +230,11 @@ export default function MecLearningModuleContent({
               <ol className="mt-4 space-y-3">
                 {uniqueQuestions(section.objectives.flatMap((item) => item.questions)).map(
                   (question, questionIndex) => (
-                    <li key={question.id}>
+                    <li
+                      id={`practice-question-${question.id}`}
+                      key={question.id}
+                      className="scroll-mt-24"
+                    >
                       <PracticeQuestion
                         question={question}
                         index={questionIndex + 1}
@@ -241,6 +250,45 @@ export default function MecLearningModuleContent({
 
       <EvolutionTutor module={module} unitNodeCode={unitNodeCode} />
     </section>
+  );
+}
+
+function ObjectiveStatement({
+  statement,
+  questions,
+}: {
+  statement: string;
+  questions: Question[];
+}) {
+  const yearPattern = /(\b(?:19|20)\d{2}\b)/g;
+  const statementParts = statement.split(yearPattern);
+
+  return (
+    <p className="font-semibold">
+      {statementParts.map((part, index) => {
+        if (!/^(?:19|20)\d{2}$/.test(part)) {
+          return part;
+        }
+
+        const question = questions.find(
+          (item) => item.source_year === Number(part),
+        );
+        if (!question) {
+          return part;
+        }
+
+        return (
+          <a
+            key={`${part}-${index}`}
+            href={`#practice-question-${question.id}`}
+            className="text-primary underline underline-offset-4"
+            aria-label={`Jump to the ${part} question`}
+          >
+            {part}
+          </a>
+        );
+      })}
+    </p>
   );
 }
 
