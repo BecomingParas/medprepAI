@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { useSuspenseQuery } from '@tanstack/react-query';
+import { useSuspenseQueries } from '@tanstack/react-query';
 import {
   ArrowRight,
   Atom,
@@ -18,7 +18,10 @@ import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { LessonVisual } from '@/components/LessonVisual';
 import { QuestionReview } from '@/components/QuestionReview';
-import { learningOptions } from '@/lib/learning';
+import {
+  learningOptions,
+  mecLearningSyllabusOptions,
+} from '@/lib/learning';
 import {
   parsePhysicsChapterContent,
   PhysicsLessonContent,
@@ -27,11 +30,9 @@ import {
 import { PhysicsTopicVisual } from './PhysicsTopicVisual';
 import { TopicTutor } from './TopicTutor';
 import {
-  defaultTopic,
   curriculumSlug,
   getLearningSubjectPath,
   getLearningTopicPath,
-  learningSyllabus,
   type LearningSubject,
   type LearningTopic,
 } from '../data/syllabus';
@@ -58,9 +59,17 @@ export default function LearningWorkspace({
   routeBased = false,
 }: LearningWorkspaceProps) {
   const router = useRouter();
-  const { data } = useSuspenseQuery(learningOptions());
+  const [{ data }, { data: syllabus }] = useSuspenseQueries({
+    queries: [learningOptions(), mecLearningSyllabusOptions()],
+  });
+  const defaultTopic = syllabus
+    .flatMap((item) => item.sections.flatMap((section) => section.topics))
+    .find((item) => item.id === 'PHYSICS_MECHANICS_NEWTONS_LAWS');
+  if (!defaultTopic) {
+    throw new Error('MEC learning syllabus has no default Physics topic.');
+  }
   const initialTopic = initialTopicId
-    ? learningSyllabus
+    ? syllabus
         .flatMap((item) => item.sections.flatMap((section) => section.topics))
         .find((item) => item.id === initialTopicId)
     : undefined;
@@ -92,7 +101,7 @@ export default function LearningWorkspace({
     (question) => question.provenance === 'verified',
   );
   const practiceUrl = `/practice?chapter=${encodeURIComponent(topic.chapter)}`;
-  const currentUnit = learningSyllabus
+  const currentUnit = syllabus
     .find((item) => item.id === subject)
     ?.sections.find((section) => section.slug === topic.unitSlug);
   const topicIndex =
@@ -131,7 +140,7 @@ export default function LearningWorkspace({
   ].includes(topic.id);
 
   function changeSubject(nextSubject: LearningSubject) {
-    const subjectEntry = learningSyllabus.find(
+    const subjectEntry = syllabus.find(
       (item) => item.id === nextSubject,
     );
     const next = subjectEntry?.sections.flatMap((section) => section.topics)[0];
@@ -192,6 +201,7 @@ export default function LearningWorkspace({
 
       <div className="grid gap-6 lg:grid-cols-[240px_minmax(0,1fr)] xl:grid-cols-[240px_minmax(0,1fr)_220px]">
         <SyllabusSidebar
+          syllabus={syllabus}
           subject={subject}
           topic={topic}
           onSubjectChange={changeSubject}
@@ -512,7 +522,7 @@ export default function LearningWorkspace({
             </p>
             <p className="mt-1 text-xs leading-5 text-muted-foreground">
               {currentUnit?.name ?? 'Unit weightage is not available.'} ·{' '}
-              {subject} ({learningSyllabus.find((item) => item.id === subject)?.questions}{' '}
+              {subject} ({syllabus.find((item) => item.id === subject)?.questions}{' '}
               questions)
             </p>
           </section>

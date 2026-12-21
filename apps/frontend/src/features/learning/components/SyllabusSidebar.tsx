@@ -15,12 +15,13 @@ import {
   getLearningSubjectPath,
   getLearningTopicPath,
   getLearningUnitPath,
-  learningSyllabus,
+  type LearningSyllabusSubject,
   type LearningSubject,
   type LearningTopic,
 } from '../data/syllabus';
 
 type SyllabusSidebarProps = {
+  syllabus: LearningSyllabusSubject[];
   subject: LearningSubject;
   topic: LearningTopic;
   onSubjectChange: (subject: LearningSubject) => void;
@@ -33,6 +34,7 @@ function normalize(value: string) {
 }
 
 export function SyllabusSidebar({
+  syllabus,
   subject,
   topic,
   onSubjectChange,
@@ -47,7 +49,7 @@ export function SyllabusSidebar({
     if (compact) {
       return (
         <nav className="mt-3 space-y-1" aria-label="MEC subjects">
-          {learningSyllabus.map((item) =>
+          {syllabus.map((item) =>
             routeBased ? (
               <Button
                 key={item.id}
@@ -97,7 +99,7 @@ export function SyllabusSidebar({
         </label>
 
         <nav className="mt-3 space-y-3" aria-label="MEC curriculum">
-          {learningSyllabus.map((item) => {
+          {syllabus.map((item) => {
             const subjectMatches = normalize(item.name).includes(query);
             const visibleUnits = item.sections.filter((unit) => {
               if (!query || subjectMatches) return true;
@@ -221,7 +223,7 @@ export function SyllabusSidebar({
               </section>
             );
           })}
-          {query && !learningSyllabus.some((item) =>
+          {query && !syllabus.some((item) =>
             normalize(item.name).includes(query) ||
             item.sections.some((unit) =>
               normalize(unit.name).includes(query) ||

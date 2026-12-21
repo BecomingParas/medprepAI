@@ -280,6 +280,37 @@ export const learningTypeDefs = `#graphql
     position: Int!
   }
 
+  type MecLearningTopic {
+    id: ID!
+    name: String!
+    slug: String!
+    chapter: String!
+    questionChapterAliases: [String!]!
+    description: String!
+    subject: String!
+    subjectSlug: String!
+    unitSlug: String!
+    questionSubject: String!
+    questionSubjectAliases: [String!]!
+  }
+
+  type MecLearningUnit {
+    id: ID!
+    slug: String!
+    name: String!
+    questions: Int
+    coverage: String!
+    topics: [MecLearningTopic!]!
+  }
+
+  type MecLearningSubject {
+    id: String!
+    slug: String!
+    name: String!
+    questions: Int!
+    sections: [MecLearningUnit!]!
+  }
+
   type MecGroupISyllabus {
     revisionCode: String!
     authority: String!
@@ -422,6 +453,7 @@ export const learningTypeDefs = `#graphql
     entranceSyllabusGroups: [EntranceSyllabusGroup!]!
     adminEntranceSyllabusGroups: [EntranceSyllabusGroup!]!
     mecGroupISyllabus: MecGroupISyllabus
+    mecLearningSyllabus: [MecLearningSubject!]!
   }
 
   extend type Mutation {
@@ -551,6 +583,19 @@ export const MEC_GROUP_I_SYLLABUS_QUERY = `query MecGroupISyllabus {
     questionCount durationSeconds correctMark incorrectMark unansweredMark
     recallPercent understandingPercent applicationPercent
     nodes { nodeCode type name summary questionCount parentCode position }
+  }
+}`;
+
+export const MEC_LEARNING_SYLLABUS_QUERY = `query MecLearningSyllabus {
+  mecLearningSyllabus {
+    id slug name questions
+    sections {
+      id slug name questions coverage
+      topics {
+        id name slug chapter questionChapterAliases description
+        subject subjectSlug unitSlug questionSubject questionSubjectAliases
+      }
+    }
   }
 }`;
 

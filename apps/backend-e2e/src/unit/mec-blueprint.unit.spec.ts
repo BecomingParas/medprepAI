@@ -26,6 +26,26 @@ describe('MEC Group I syllabus and blueprint', () => {
         .filter((node) => node.type === 'UNIT')
         .reduce((total, node) => total + (node.questionCount ?? 0), 0),
     ).toBe(200);
+    const learningTopics = getMecGroupINodes().filter(
+      (node) => node.type === 'TOPIC',
+    );
+    expect(learningTopics).toHaveLength(13);
+    expect(
+      learningTopics.find(
+        (node) => node.metadata?.topicId === 'BIOLOGY_CELLS',
+      )?.metadata,
+    ).toMatchObject({
+      questionSubject: 'Biology',
+      questionSubjectAliases: ['Botany'],
+    });
+    expect(
+      learningTopics.find(
+        (node) => node.metadata?.topicId === 'BIOLOGY_HUMAN_PHYSIOLOGY',
+      )?.metadata,
+    ).toMatchObject({
+      questionSubject: 'Biology',
+      questionSubjectAliases: ['Zoology'],
+    });
   });
 
   it('selects exact topic and cognitive allocations without reusing questions', () => {

@@ -1,6 +1,7 @@
 import { GraphQLError } from 'graphql';
 import { type Prisma, type PrismaClient } from '@sass-project/database';
 import { PERMISSIONS } from '@sass-project/shared';
+import { curriculumSlug } from '@sass-project/shared/mec-syllabus-data';
 
 export type LearningUser = {
   id: string;
@@ -19,6 +20,41 @@ export function userHasPermission(
   permission: string,
 ): boolean {
   return user?.permissions?.includes(permission) ?? false;
+}
+
+function topicMetadata(value: Prisma.JsonValue | null, nodeCode: string) {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new GraphQLError(`MEC learning topic metadata is invalid for ${nodeCode}.`);
+  }
+
+  const metadata = value;
+  const readString = (key: string) => {
+    const item = metadata[key];
+    if (typeof item !== 'string' || !item.trim()) {
+      throw new GraphQLError(
+        `MEC learning topic metadata field ${key} is invalid for ${nodeCode}.`,
+      );
+    }
+    return item;
+  };
+  const readStringArray = (key: string) => {
+    const item = metadata[key];
+    if (!Array.isArray(item) || !item.every((entry) => typeof entry === 'string')) {
+      throw new GraphQLError(
+        `MEC learning topic metadata field ${key} is invalid for ${nodeCode}.`,
+      );
+    }
+    return item;
+  };
+
+  return {
+    id: readString('topicId'),
+    slug: readString('slug'),
+    chapter: readString('chapter'),
+    questionChapterAliases: readStringArray('questionChapterAliases'),
+    questionSubject: readString('questionSubject'),
+    questionSubjectAliases: readStringArray('questionSubjectAliases'),
+  };
 }
 
 type QuestionInput = {
@@ -737,7 +773,10 @@ export const learningResolvers = {
         },
         include: {
           nodes: {
-            where: { isPublished: true },
+            where: {
+              isPublished: true,
+              type: { in: ['GROUP', 'SUBJECT', 'UNIT'] },
+            },
             include: { parent: { select: { nodeCode: true } } },
             orderBy: [{ position: 'asc' }, { nodeCode: 'asc' }],
           },
@@ -774,6 +813,78 @@ export const learningResolvers = {
           position: node.position,
         })),
       };
+    },
+    mecLearningSyllabus: async (
+      _parent: unknown,
+      _args: Record<string, never>,
+      { prisma }: LearningContext,
+    ) => {
+      const revision = await prisma.mecSyllabusRevision.findFirst({
+        where: {
+          code: 'MEC-BL-2026-04-28-THIRD',
+          status: 'PUBLISHED',
+        },
+        include: {
+          nodes: {
+            where: { isPublished: true },
+            orderBy: [{ position: 'asc' }, { nodeCode: 'asc' }],
+          },
+        },
+      });
+      if (!revision) return [];
+
+      const childrenByParent = new Map<string, typeof revision.nodes>();
+      for (const node of revision.nodes) {
+        if (!node.parentId) continue;
+        const children = childrenByParent.get(node.parentId) ?? [];
+        children.push(node);
+        childrenByParent.set(node.parentId, children);
+      }
+
+      return revision.nodes
+        .filter((node) => node.type === 'SUBJECT' && node.parentId)
+        .map((subject) => {
+          const subjectSlug = curriculumSlug(subject.name);
+          const sections = (childrenByParent.get(subject.id) ?? [])
+            .filter((node) => node.type === 'UNIT')
+            .map((unit) => {
+              const unitSlug = curriculumSlug(unit.name);
+              const topics = (childrenByParent.get(unit.id) ?? [])
+                .filter((node) => node.type === 'TOPIC')
+                .map((node) => {
+                  const metadata = topicMetadata(node.metadata, node.nodeCode);
+                  return {
+                    ...metadata,
+                    name: node.name,
+                    description: node.summary,
+                    subject: subject.name,
+                    subjectSlug,
+                    unitSlug,
+                  };
+                });
+              return {
+                id: `${subjectSlug}/${unitSlug}`,
+                slug: unitSlug,
+                name: unit.name,
+                questions: unit.questionCount,
+                coverage: unit.summary,
+                topics,
+              };
+            });
+
+          if (subject.questionCount === null) {
+            throw new GraphQLError(
+              `MEC syllabus subject ${subject.name} has no question allocation.`,
+            );
+          }
+          return {
+            id: subject.name,
+            slug: subjectSlug,
+            name: subject.name,
+            questions: subject.questionCount,
+            sections,
+          };
+        });
     },
   },
   Mutation: {

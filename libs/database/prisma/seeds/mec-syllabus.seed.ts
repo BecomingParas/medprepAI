@@ -61,6 +61,7 @@ export async function seedMecSyllabus() {
         revisionId: revision.id,
         parentId,
         isPublished: true,
+        ...(node.metadata ? { metadata: node.metadata } : {}),
       },
       update: {
         parentId,
@@ -70,6 +71,7 @@ export async function seedMecSyllabus() {
         questionCount: node.questionCount,
         position: node.position,
         isPublished: true,
+        ...(node.metadata ? { metadata: node.metadata } : {}),
       },
       select: { id: true },
     });

@@ -13,11 +13,11 @@ import {
   type Course,
   type CourseLevel,
 } from '@/lib/courses';
+import { mecLearningSyllabusOptions } from '@/lib/learning';
 import {
   getLearningSubjectPath,
   getLearningTopicPath,
   getLearningUnitPath,
-  learningSyllabus,
   type LearningSection,
   type LearningSyllabusSubject,
   type LearningTopic,
@@ -52,6 +52,8 @@ export default function LearnCatalogPage() {
     isError,
     error,
   } = useQuery(publishedCoursesOptions());
+  const syllabusQuery = useQuery(mecLearningSyllabusOptions());
+  const learningSyllabus = syllabusQuery.data ?? [];
 
   // Filter courses
   const filteredCourses = courses.filter((course) => {
@@ -179,7 +181,15 @@ export default function LearnCatalogPage() {
           </div>
         </div>
 
-        {curriculumSearch.trim() ? (
+        {syllabusQuery.isPending ? (
+          <p className="mt-6 animate-pulse text-sm text-muted-foreground">
+            Loading MEC curriculum…
+          </p>
+        ) : syllabusQuery.isError ? (
+          <p role="alert" className="mt-6 text-sm text-destructive">
+            Could not load the MEC curriculum: {syllabusQuery.error.message}
+          </p>
+        ) : curriculumSearch.trim() ? (
           <div className="mt-6">
             <p className="mb-3 text-sm font-semibold">
               {curriculumResults.length} curriculum result

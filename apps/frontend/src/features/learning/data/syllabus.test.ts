@@ -1,61 +1,106 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+  getLearningSubject,
   getLearningTopic,
   getLearningTopicPath,
   getLearningUnit,
-  learningSyllabus,
+  type LearningSyllabusSubject,
 } from './syllabus';
 
-describe('MEC learning syllabus navigation', () => {
-  it('uses the four Group I subjects and their published question allocations', () => {
-    assert.deepEqual(
-      learningSyllabus.map(({ name, questions }) => [name, questions]),
-      [
-        ['Physics', 50],
-        ['Chemistry', 50],
-        ['Zoology', 40],
-        ['Botany', 40],
-      ],
+const syllabus: LearningSyllabusSubject[] = [
+  {
+    id: 'Physics',
+    slug: 'physics',
+    name: 'Physics',
+    questions: 50,
+    sections: [
+      {
+        id: 'physics/mechanics',
+        slug: 'mechanics',
+        name: 'Mechanics',
+        questions: 12,
+        coverage: 'Motion and forces.',
+        topics: [
+          {
+            id: 'PHYSICS_MECHANICS_SOLID_FRICTION',
+            name: 'Solid Friction',
+            slug: 'solid-friction',
+            chapter: 'Solid Friction',
+            questionChapterAliases: [],
+            description: 'Understand limiting friction and inclined planes.',
+            subject: 'Physics',
+            subjectSlug: 'physics',
+            unitSlug: 'mechanics',
+            questionSubject: 'Physics',
+            questionSubjectAliases: [],
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'Botany',
+    slug: 'botany',
+    name: 'Botany',
+    questions: 40,
+    sections: [
+      {
+        id: 'botany/cell-biology',
+        slug: 'cell-biology',
+        name: 'Cell biology',
+        questions: 5,
+        coverage: 'Cell structure and division.',
+        topics: [
+          {
+            id: 'BIOLOGY_CELLS',
+            name: 'Cell Biology',
+            slug: 'cell-biology',
+            chapter: 'Cell biology',
+            questionChapterAliases: [],
+            description: 'Explore cell structures, organelles and cell division.',
+            subject: 'Botany',
+            subjectSlug: 'botany',
+            unitSlug: 'cell-biology',
+            questionSubject: 'Biology',
+            questionSubjectAliases: ['Botany'],
+          },
+        ],
+      },
+    ],
+  },
+];
+
+describe('MEC learning syllabus API data helpers', () => {
+  it('resolves subjects and official units from fetched syllabus data', () => {
+    assert.equal(getLearningSubject(syllabus, 'physics')?.questions, 50);
+    assert.equal(
+      getLearningUnit(syllabus, 'botany', 'cell-biology')?.unit.name,
+      'Cell biology',
     );
-    assert.deepEqual(
-      learningSyllabus.map(({ sections }) => sections.length),
-      [6, 5, 8, 9],
-    );
+    assert.equal(getLearningUnit(syllabus, 'unknown', 'mechanics'), undefined);
   });
 
-  it('resolves official units even when no detailed lesson is published', () => {
-    const result = getLearningUnit('botany', 'plant-physiology');
-
-    assert.equal(result?.unit.name, 'Plant physiology');
-    assert.equal(result?.unit.topics.length, 0);
-  });
-
-  it('resolves available nested lessons to stable curriculum routes', () => {
-    const result = getLearningTopic(
+  it('resolves topic routes and maps Botany lessons to Biology questions', () => {
+    const friction = getLearningTopic(
+      syllabus,
       'physics',
       'mechanics',
       'solid-friction',
     );
+    const botany = getLearningTopic(
+      syllabus,
+      'botany',
+      'cell-biology',
+      'cell-biology',
+    );
 
-    assert.equal(result?.topic.id, 'PHYSICS_MECHANICS_SOLID_FRICTION');
+    assert.equal(friction?.topic.id, 'PHYSICS_MECHANICS_SOLID_FRICTION');
     assert.equal(
-      result && getLearningTopicPath(result.topic),
+      friction && getLearningTopicPath(friction.topic),
       '/learn/physics/mechanics/solid-friction',
     );
-  });
-
-  it('maps Zoology and Botany lessons to Biology question-bank data', () => {
-    const zoology = getLearningTopic(
-      'zoology',
-      'human-biology-and-physiology',
-      'human-physiology',
-    );
-    const botany = getLearningTopic('botany', 'cell-biology', 'cell-biology');
-
-    assert.equal(zoology?.topic.questionSubject, 'Biology');
-    assert.equal(zoology?.topic.questionSubjectAliases?.[0], 'Zoology');
     assert.equal(botany?.topic.questionSubject, 'Biology');
-    assert.equal(botany?.topic.questionSubjectAliases?.[0], 'Botany');
+    assert.deepEqual(botany?.topic.questionSubjectAliases, ['Botany']);
   });
 });

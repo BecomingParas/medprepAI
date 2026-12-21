@@ -12,12 +12,14 @@ import {
   END_STUDY_SESSION_MUTATION,
   START_MOCK_EXAM_MUTATION,
   START_MEC_GROUP_I_MOCK_EXAM_MUTATION,
+  MEC_LEARNING_SYLLABUS_QUERY,
   SUBMIT_MOCK_EXAM_MUTATION,
   MEC_GROUP_I_SYLLABUS_QUERY,
   QUESTION_FEEDBACK_QUERY,
   ATTEMPT_HISTORY_QUERY,
 } from '@sass-project/contracts';
 import { graphqlRequest } from '@/lib/graphql-client';
+import type { LearningSyllabusSubject } from '@/features/learning/data/syllabus';
 
 type LearningQuestion = {
   id: string;
@@ -124,6 +126,22 @@ export const mecGroupISyllabusOptions = () =>
   queryOptions({
     queryKey: ['mec-group-i-syllabus'],
     queryFn: readMecGroupISyllabus,
+    staleTime: 60_000,
+  });
+
+export async function readMecLearningSyllabus(): Promise<
+  LearningSyllabusSubject[]
+> {
+  const result = await graphqlRequest<{
+    mecLearningSyllabus: LearningSyllabusSubject[];
+  }>(MEC_LEARNING_SYLLABUS_QUERY);
+  return result.mecLearningSyllabus;
+}
+
+export const mecLearningSyllabusOptions = () =>
+  queryOptions({
+    queryKey: ['mec-learning-syllabus'],
+    queryFn: readMecLearningSyllabus,
     staleTime: 60_000,
   });
 
