@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 320" role="img" aria-labelledby="title description">
+  <title id="title">Independent evidence converges on a branching history</title>
+  <desc id="description">Fossils, anatomy, geographic distribution and DNA are shown as separate lines of evidence supporting a shared branching evolutionary tree.</desc>
+  <rect width="900" height="320" rx="24" fill="#f3f7fb"/>
+  <g font-family="Arial, sans-serif" text-anchor="middle">
+    <g fill="#e2edf8" stroke="#477ca7" stroke-width="3">
+      <rect x="34" y="48" width="184" height="48" rx="14"/>
+      <rect x="34" y="108" width="184" height="48" rx="14"/>
+      <rect x="34" y="168" width="184" height="48" rx="14"/>
+      <rect x="34" y="228" width="184" height="48" rx="14"/>
+    </g>
+    <g fill="#24425b" font-size="19" font-weight="700">
+      <text x="126" y="79">Fossils</text>
+      <text x="126" y="139">Anatomy</text>
+      <text x="126" y="199">Biogeography</text>
+      <text x="126" y="259">DNA sequences</text>
+    </g>
+    <path d="M225 72h108v84m-108-24h108m-108 24h108m-108 24h108v-84" fill="none" stroke="#477ca7" stroke-width="3"/>
+    <path d="M333 156h90m-15-12 15 12-15 12" fill="none" stroke="#477ca7" stroke-width="4"/>
+    <g stroke="#2f745f" stroke-width="4" fill="none">
+      <path d="M435 250v-96m0 54 68-62m-68 62-68-62m68-7 58-54m-58 54-57-54m125 61 54-51m-54 51-51-51"/>
+    </g>
+    <g fill="#2f745f">
+      <circle cx="435" cy="250" r="6"/><circle cx="435" cy="154" r="6"/>
+      <circle cx="367" cy="92" r="6"/><circle cx="493" cy="92" r="6"/>
+      <circle cx="493" cy="146" r="6"/><circle cx="544" cy="95" r="6"/>
+      <circle cx="598" cy="95" r="6"/>
+    </g>
+    <text x="720" y="133" fill="#24425b" font-size="20" font-weight="700">Shared ancestry</text>
+    <text x="720" y="164" fill="#24425b" font-size="20" font-weight="700">and branching</text>
+    <text x="720" y="216" fill="#5a6872" font-size="16">Inference is strongest</text>
+    <text x="720" y="239" fill="#5a6872" font-size="16">when independent clues</text>
+    <text x="720" y="262" fill="#5a6872" font-size="16">converge.</text>
+  </g>
+</svg>

@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 300" role="img" aria-labelledby="title description">
+  <title id="title">Acquired change versus inherited variation</title>
+  <desc id="description">A left panel shows a lifetime-acquired body change that does not alter gamete DNA; a right panel shows inherited variation passed to offspring.</desc>
+  <rect width="900" height="300" rx="24" fill="#fbf6ef"/>
+  <g font-family="Arial, sans-serif" text-anchor="middle">
+    <rect x="38" y="40" width="386" height="220" rx="18" fill="#f6e8df" stroke="#bf775a" stroke-width="3"/>
+    <rect x="476" y="40" width="386" height="220" rx="18" fill="#e5f1e8" stroke="#518365" stroke-width="3"/>
+    <text x="231" y="76" font-size="22" font-weight="700" fill="#693b2c">Acquired body change</text>
+    <text x="669" y="76" font-size="22" font-weight="700" fill="#315c40">Heritable variation</text>
+    <g fill="#bf775a">
+      <circle cx="146" cy="137" r="24"/>
+      <path d="M146 163v46m0-31-27 21m27-21 27 21m-27 10-20 26m20-26 20 26" stroke="#bf775a" stroke-width="8" fill="none" stroke-linecap="round"/>
+    </g>
+    <text x="258" y="137" font-size="17" fill="#693b2c">Training or injury</text>
+    <text x="258" y="164" font-size="17" fill="#693b2c">does not usually change</text>
+    <text x="258" y="191" font-size="17" fill="#693b2c">gamete DNA.</text>
+    <path d="M120 226h220" stroke="#bf775a" stroke-width="3" stroke-dasharray="8 8"/>
+    <text x="230" y="248" font-size="15" fill="#693b2c">not automatically inherited</text>
+    <g fill="#518365">
+      <circle cx="574" cy="137" r="24"/>
+      <circle cx="764" cy="137" r="24"/>
+      <path d="M574 163v46m0-31-27 21m27-21 27 21m-27 10-20 26m20-26 20 26M764 163v46m0-31-27 21m27-21 27 21m-27 10-20 26m20-26 20 26" stroke="#518365" stroke-width="8" fill="none" stroke-linecap="round"/>
+    </g>
+    <path d="M616 143h94m-14-12 14 12-14 12" fill="none" stroke="#518365" stroke-width="4"/>
+    <text x="669" y="248" font-size="15" fill="#315c40">inherited variants can pass on</text>
+  </g>
+</svg>

@@ -119,6 +119,14 @@ type EntranceSyllabusGroupInput = {
   position: number;
   isPublished: boolean;
 };
+type MecLearningSectionInput = {
+  id: string;
+  title: string;
+  definition: string;
+  studyNotes: string;
+  examFocus: string;
+  commonMisconceptions: string;
+};
 
 const catalogProgramCategories = [
   'MEDICAL',
@@ -149,6 +157,8 @@ const questionOrigins = [
   'TEXTBOOK',
   'AI_GENERATED',
 ] as const;
+const mecLearningContentStatuses = ['DRAFT', 'IN_REVIEW', 'PUBLISHED'] as const;
+type MecLearningContentStatus = (typeof mecLearningContentStatuses)[number];
 const questionBankSubjects = [
   'Physics',
   'Chemistry',
@@ -194,6 +204,94 @@ export function requireAdmin(user: LearningUser | null): LearningUser {
     });
   }
   return authenticatedUser;
+}
+
+function mecLearningModuleInclude(userId: string | null) {
+  return {
+    sections: {
+      orderBy: [{ position: 'asc' as const }, { title: 'asc' as const }],
+      include: {
+        objectives: {
+          orderBy: [{ position: 'asc' as const }, { code: 'asc' as const }],
+          include: {
+            questionLinks: {
+              where: { question: { isArchived: false } },
+              include: {
+                question: {
+                  include: {
+                    chapterRecord: true,
+                    syllabusLinks: {
+                      where: { isPrimary: true },
+                      include: { syllabusNode: true },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+        resources: {
+          orderBy: [{ position: 'asc' as const }, { title: 'asc' as const }],
+        },
+        comparisonTables: {
+          orderBy: [{ position: 'asc' as const }, { title: 'asc' as const }],
+          include: {
+            rows: {
+              orderBy: [{ position: 'asc' as const }, { criterion: 'asc' as const }],
+            },
+          },
+        },
+        flashcards: {
+          orderBy: [{ position: 'asc' as const }, { id: 'asc' as const }],
+        },
+        ...(userId
+          ? {
+              studentStates: {
+                where: { userId },
+                take: 1,
+              },
+            }
+          : {}),
+      },
+    },
+    resources: {
+      where: { sectionId: null },
+      orderBy: [{ position: 'asc' as const }, { title: 'asc' as const }],
+    },
+  } satisfies Prisma.MecLearningModuleInclude;
+}
+
+async function findMecLearningModule(
+  prisma: PrismaClient,
+  unitNodeCode: string,
+  userId: string | null,
+  includeUnpublished: boolean,
+) {
+  const unitNode = await prisma.mecSyllabusNode.findFirst({
+    where: {
+      nodeCode: unitNodeCode,
+      type: 'UNIT',
+      isPublished: true,
+      revision: {
+        is: {
+          code: 'MEC-BL-2026-04-28-THIRD',
+          status: 'PUBLISHED',
+        },
+      },
+    },
+    select: { id: true },
+  });
+  if (!unitNode) return null;
+
+  return prisma.mecLearningModule.findFirst({
+    where: {
+      unitNodeId: unitNode.id,
+      ...(includeUnpublished
+        ? {}
+        : { status: { in: ['IN_REVIEW', 'PUBLISHED'] as const } }),
+    },
+    include: mecLearningModuleInclude(userId),
+  });
 }
 
 function validateQuestion(input: QuestionInput): void {
@@ -886,6 +984,30 @@ export const learningResolvers = {
           };
         });
     },
+    mecLearningModule: async (
+      _parent: unknown,
+      { unitNodeCode }: { unitNodeCode: string },
+      { prisma, user }: LearningContext,
+    ) =>
+      findMecLearningModule(
+        prisma,
+        unitNodeCode.trim(),
+        user?.id ?? null,
+        false,
+      ),
+    adminMecLearningModule: async (
+      _parent: unknown,
+      { unitNodeCode }: { unitNodeCode: string },
+      { prisma, user }: LearningContext,
+    ) => {
+      requireAdmin(user);
+      return findMecLearningModule(
+        prisma,
+        unitNodeCode.trim(),
+        user?.id ?? null,
+        true,
+      );
+    },
   },
   Mutation: {
     archiveQuestion: async (
@@ -1118,6 +1240,152 @@ export const learningResolvers = {
       await prisma.entranceSyllabusGroup.delete({ where: { id } });
       return true;
     },
+    saveMecLearningSection: async (
+      _parent: unknown,
+      { input }: { input: MecLearningSectionInput },
+      { prisma, user }: LearningContext,
+    ) => {
+      requireAdmin(user);
+      const title = input.title.trim();
+      if (!title || title.length > 220 || !input.definition.trim()) {
+        throw new GraphQLError(
+          'A title and brief definition are required for each MEC lesson section.',
+          { extensions: { code: 'BAD_USER_INPUT' } },
+        );
+      }
+      const fields = [
+        input.definition,
+        input.studyNotes,
+        input.examFocus,
+        input.commonMisconceptions,
+      ];
+      if (fields.some((value) => value.length > 80_000)) {
+        throw new GraphQLError('MEC lesson text must be 80,000 characters or fewer.', {
+          extensions: { code: 'BAD_USER_INPUT' },
+        });
+      }
+      const section = await prisma.mecLearningSection.findUnique({
+        where: { id: input.id },
+        select: { id: true },
+      });
+      if (!section) {
+        throw new GraphQLError('MEC lesson section was not found.', {
+          extensions: { code: 'BAD_USER_INPUT' },
+        });
+      }
+      await prisma.mecLearningSection.update({
+        where: { id: section.id },
+        data: {
+          title,
+          definition: input.definition.trim(),
+          studyNotes: input.studyNotes.trim(),
+          examFocus: input.examFocus.trim(),
+          commonMisconceptions: input.commonMisconceptions.trim(),
+        },
+      });
+      return true;
+    },
+    setMecLearningModuleStatus: async (
+      _parent: unknown,
+      {
+        unitNodeCode,
+        status,
+      }: { unitNodeCode: string; status: MecLearningContentStatus },
+      { prisma, user }: LearningContext,
+    ) => {
+      requireAdmin(user);
+      if (!mecLearningContentStatuses.includes(status)) {
+        throw new GraphQLError('MEC module status is invalid.', {
+          extensions: { code: 'BAD_USER_INPUT' },
+        });
+      }
+      const module = await findMecLearningModule(
+        prisma,
+        unitNodeCode.trim(),
+        user?.id ?? null,
+        true,
+      );
+      if (!module) {
+        throw new GraphQLError('MEC learning module was not found.', {
+          extensions: { code: 'BAD_USER_INPUT' },
+        });
+      }
+      await prisma.mecLearningModule.update({
+        where: { id: module.id },
+        data: { status },
+      });
+      return true;
+    },
+    setMecLearningSectionState: async (
+      _parent: unknown,
+      {
+        sectionId,
+        isBookmarked,
+        isCompleted,
+        note,
+      }: {
+        sectionId: string;
+        isBookmarked?: boolean | null;
+        isCompleted?: boolean | null;
+        note?: string | null;
+      },
+      { prisma, user }: LearningContext,
+    ) => {
+      const currentUser = requireUser(user);
+      if (
+        isBookmarked == null &&
+        isCompleted == null &&
+        note === undefined
+      ) {
+        throw new GraphQLError('Choose a MEC lesson detail to update.', {
+          extensions: { code: 'BAD_USER_INPUT' },
+        });
+      }
+      if (note != null && note.length > 20_000) {
+        throw new GraphQLError('Personal notes must be 20,000 characters or fewer.', {
+          extensions: { code: 'BAD_USER_INPUT' },
+        });
+      }
+      const section = await prisma.mecLearningSection.findFirst({
+        where: {
+          id: sectionId,
+          module: { status: 'PUBLISHED' },
+        },
+        select: { id: true },
+      });
+      if (!section) {
+        throw new GraphQLError('Published MEC lesson section was not found.', {
+          extensions: { code: 'BAD_USER_INPUT' },
+        });
+      }
+
+      const now = new Date();
+      return prisma.mecLearningSectionState.upsert({
+        where: {
+          userId_sectionId: { userId: currentUser.id, sectionId: section.id },
+        },
+        create: {
+          userId: currentUser.id,
+          sectionId: section.id,
+          isBookmarked: isBookmarked ?? false,
+          isCompleted: isCompleted ?? false,
+          completedAt: isCompleted ? now : null,
+          note: note === undefined ? null : note?.trim() || null,
+          lastAccessedAt: now,
+        },
+        update: {
+          ...(isBookmarked != null ? { isBookmarked } : {}),
+          ...(isCompleted != null
+            ? {
+                isCompleted,
+                completedAt: isCompleted ? now : null,
+              }
+            : {}),
+          ...(note !== undefined ? { note: note?.trim() || null } : {}),
+          lastAccessedAt: now,
+        },
+      });
+    },
   },
   LearningQuestion: {
     subject: (question: { chapterRecord: { subject: string } }) =>
@@ -1177,6 +1445,32 @@ export const learningResolvers = {
       null,
     visual_prompt: (question: { visualPrompt: string }) =>
       question.visualPrompt,
+  },
+  MecLearningObjective: {
+    questions: (
+      objective: {
+        questionLinks?: Array<{ question: unknown }>;
+      },
+    ) => objective.questionLinks?.map(({ question }) => question) ?? [],
+  },
+  MecLearningSection: {
+    state: (
+      section: {
+        studentStates?: Array<{
+          isBookmarked: boolean;
+          isCompleted: boolean;
+          completedAt: Date | null;
+          note: string | null;
+          lastAccessedAt: Date;
+        }>;
+      },
+    ) => section.studentStates?.[0] ?? null,
+  },
+  MecLearningSectionState: {
+    completedAt: (state: { completedAt: Date | null }) =>
+      state.completedAt?.toISOString() ?? null,
+    lastAccessedAt: (state: { lastAccessedAt: Date }) =>
+      state.lastAccessedAt.toISOString(),
   },
   LearningAttempt: {
     question_id: (attempt: { questionId: string | null }) => attempt.questionId,

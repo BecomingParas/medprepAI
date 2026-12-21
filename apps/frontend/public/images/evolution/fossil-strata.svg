@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 300" role="img" aria-labelledby="title description">
+  <title id="title">Fossils through rock strata</title>
+  <desc id="description">Three undisturbed horizontal rock layers show older fossils below younger fossils and a middle fossil with a combination of features.</desc>
+  <rect width="900" height="300" rx="24" fill="#f6f4ef"/>
+  <g stroke="#685b49" stroke-width="3">
+    <rect x="60" y="62" width="780" height="65" rx="8" fill="#e7d8b8"/>
+    <rect x="60" y="128" width="780" height="65" rx="8" fill="#d9c69e"/>
+    <rect x="60" y="194" width="780" height="65" rx="8" fill="#c6ad7d"/>
+  </g>
+  <g font-family="Arial, sans-serif" fill="#453c30">
+    <text x="82" y="101" font-size="18" font-weight="700">Youngest layer</text>
+    <text x="82" y="167" font-size="18" font-weight="700">Intermediate layer</text>
+    <text x="82" y="233" font-size="18" font-weight="700">Oldest layer</text>
+  </g>
+  <g fill="none" stroke="#5d503e" stroke-width="4" stroke-linecap="round">
+    <path d="M565 91c26-20 53 18 80 0s52 17 81 0"/>
+    <path d="M590 150c20-17 42 17 62 0 17-13 33 12 49 1"/>
+    <path d="M590 166v-29m48 28v-31m50 32v-26"/>
+    <path d="M586 225c28-22 60 17 90 0s54 17 84 0"/>
+  </g>
+  <g font-family="Arial, sans-serif" fill="#453c30" font-size="15" text-anchor="middle">
+    <text x="693" y="117">fossil form A</text>
+    <text x="680" y="184">combination of traits</text>
+    <text x="695" y="251">fossil form B</text>
+  </g>
+</svg>

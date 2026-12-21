@@ -3,6 +3,7 @@ import { seedCatalog } from './seeds/catalog.seed';
 import { seedEntranceSyllabus } from './seeds/entrance-syllabus.seed';
 import { seedMecSyllabus } from './seeds/mec-syllabus.seed';
 import { seedPhysicsLearning } from './seeds/physics-learning.seed';
+import { seedEvolutionaryBiology } from './seeds/evolutionary-biology.seed';
 
 async function main() {
   console.log('🌱 Starting database seeding...');
@@ -12,6 +13,7 @@ async function main() {
     await seedCatalog();
     await seedEntranceSyllabus();
     await seedMecSyllabus();
+    await seedEvolutionaryBiology();
     await seedPhysicsLearning();
     await seedCourses();
 

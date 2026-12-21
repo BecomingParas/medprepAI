@@ -1201,6 +1201,17 @@
 			"isBackground": false,
 			"problemMatcher": [],
 			"group": "test"
+		},
+		{
+			"label": "Seed local development database",
+			"type": "shell",
+			"command": "bash",
+			"args": [
+				"-lc",
+				"DATABASE_URL='postgresql://devuser:devpassword@localhost:5434/medprepai?schema=public' npm run db:seed"
+			],
+			"isBackground": false,
+			"problemMatcher": []
 		}
 	]
 }
