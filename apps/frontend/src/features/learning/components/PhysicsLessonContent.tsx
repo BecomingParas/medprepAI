@@ -1,4 +1,5 @@
 import { BookOpenCheck } from 'lucide-react';
+import { curriculumSlug } from '../data/syllabus';
 
 export type PhysicsLessonSection = {
   heading: string;
@@ -117,6 +118,7 @@ export function PhysicsLessonContent({
         {content.sections.map((section) => (
           <section
             key={section.heading}
+            id={`lesson-section-${curriculumSlug(section.heading)}`}
             className="rounded-lg border bg-background/60 p-4"
           >
             <h3 className="font-semibold">{section.heading}</h3>

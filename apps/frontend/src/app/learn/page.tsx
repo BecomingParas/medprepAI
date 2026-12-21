@@ -2,7 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
-import { BookOpen, Award, Search } from 'lucide-react';
+import { ArrowRight, BookOpen, Award, Search } from 'lucide-react';
 import { useState } from 'react';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
@@ -13,6 +13,21 @@ import {
   type Course,
   type CourseLevel,
 } from '@/lib/courses';
+import {
+  getLearningSubjectPath,
+  getLearningTopicPath,
+  getLearningUnitPath,
+  learningSyllabus,
+  type LearningSection,
+  type LearningSyllabusSubject,
+  type LearningTopic,
+} from '@/features/learning/data/syllabus';
+
+type CurriculumSearchResult = {
+  subject: LearningSyllabusSubject;
+  unit: LearningSection;
+  topic?: LearningTopic;
+};
 
 const levelLabels: Record<CourseLevel, string> = {
   BEGINNER: 'Beginner',
@@ -29,6 +44,7 @@ const levelColors: Record<CourseLevel, 'default' | 'secondary' | 'destructive'> 
 export default function LearnCatalogPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [levelFilter, setLevelFilter] = useState<string>('all');
+  const [curriculumSearch, setCurriculumSearch] = useState('');
 
   const {
     data: courses = [],
@@ -51,6 +67,44 @@ export default function LearnCatalogPage() {
 
   const featuredCourses = filteredCourses.filter((c) => c.isFeatured);
   const regularCourses = filteredCourses.filter((c) => !c.isFeatured);
+  const normalizedCurriculumSearch = curriculumSearch.trim().toLowerCase();
+  const matchingSubjects = learningSyllabus.filter((subject) => {
+    if (!normalizedCurriculumSearch) return true;
+    return (
+      subject.name.toLowerCase().includes(normalizedCurriculumSearch) ||
+      subject.sections.some(
+        (unit) =>
+          unit.name.toLowerCase().includes(normalizedCurriculumSearch) ||
+          unit.topics.some((topic) =>
+            topic.name.toLowerCase().includes(normalizedCurriculumSearch),
+          ),
+      )
+    );
+  });
+  const curriculumResults: CurriculumSearchResult[] =
+    normalizedCurriculumSearch
+      ? learningSyllabus.flatMap((subject) =>
+          subject.sections.flatMap((unit) => {
+            const subjectMatches = subject.name
+              .toLowerCase()
+              .includes(normalizedCurriculumSearch);
+            const unitMatches = unit.name
+              .toLowerCase()
+              .includes(normalizedCurriculumSearch);
+            const matchingTopics = unit.topics.filter((topic) =>
+              topic.name.toLowerCase().includes(normalizedCurriculumSearch),
+            );
+            if (matchingTopics.length > 0) {
+              return matchingTopics.map((topic) => ({
+                subject,
+                unit,
+                topic,
+              }));
+            }
+            return subjectMatches || unitMatches ? [{ subject, unit }] : [];
+          }),
+        )
+      : [];
 
   return (
     <div className="min-h-screen bg-background">
@@ -59,10 +113,11 @@ export default function LearnCatalogPage() {
         <div className="container mx-auto px-4 py-12 md:py-20">
           <div className="max-w-3xl mx-auto text-center space-y-6">
             <h1 className="text-4xl md:text-5xl font-bold tracking-tight">
-              Theory Courses & Learning Materials
+              MEC 2026 Learning Portal
             </h1>
             <p className="text-lg text-muted-foreground">
-              Master Physics, Chemistry, and Biology with comprehensive theory lessons for MBBS entrance preparation.
+              Browse the Physics, Chemistry, Zoology and Botany syllabus, see
+              question weights, and open lesson material where it is available.
             </p>
             
             {/* Search & Filters */}
@@ -91,6 +146,122 @@ export default function LearnCatalogPage() {
           </div>
         </div>
       </div>
+
+      <section
+        aria-labelledby="mec-curriculum-heading"
+        className="container mx-auto max-w-7xl px-4 py-10 md:px-8"
+      >
+        <div className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
+          <div className="max-w-2xl">
+            <p className="text-xs font-semibold uppercase tracking-widest text-primary">
+              MEC bachelor-level common entrance examination
+            </p>
+            <h2 id="mec-curriculum-heading" className="mt-2 text-2xl font-bold">
+              Explore the Group I curriculum
+            </h2>
+            <p className="mt-2 text-sm leading-6 text-muted-foreground">
+              Courses provide learning materials. This curriculum view shows
+              official exam units and their question distribution.
+            </p>
+          </div>
+          <div className="relative w-full md:max-w-sm">
+            <Search
+              aria-hidden="true"
+              className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+            />
+            <Input
+              value={curriculumSearch}
+              onChange={(event) => setCurriculumSearch(event.target.value)}
+              placeholder="Search subjects, units or topics"
+              aria-label="Search MEC curriculum"
+              className="pl-10"
+            />
+          </div>
+        </div>
+
+        {curriculumSearch.trim() ? (
+          <div className="mt-6">
+            <p className="mb-3 text-sm font-semibold">
+              {curriculumResults.length} curriculum result
+              {curriculumResults.length === 1 ? '' : 's'}
+            </p>
+            {curriculumResults.length > 0 ? (
+              <ul className="grid gap-3 md:grid-cols-2">
+                {curriculumResults.map((result) => {
+                  const href = result.topic
+                    ? getLearningTopicPath(result.topic)
+                    : getLearningUnitPath(result.subject, result.unit);
+                  const title = result.topic?.name ?? result.unit.name;
+                  return (
+                    <li key={`${result.subject.slug}-${result.unit.slug}-${title}`}>
+                      <Link
+                        href={href}
+                        className="flex min-h-14 items-center justify-between gap-4 rounded-lg border bg-card px-4 py-3 hover:border-primary/50"
+                      >
+                        <span>
+                          <span className="block text-xs text-muted-foreground">
+                            {result.subject.name} · {result.unit.name}
+                          </span>
+                          <span className="mt-1 block text-sm font-semibold">
+                            {title}
+                          </span>
+                        </span>
+                        <ArrowRight
+                          aria-hidden="true"
+                          className="size-4 shrink-0 text-primary"
+                        />
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p className="rounded-lg border border-dashed p-5 text-sm text-muted-foreground">
+                No subject, unit or available lesson topic matches that search.
+              </p>
+            )}
+          </div>
+        ) : (
+          <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            {matchingSubjects.map((subject) => (
+              <Link
+                key={subject.id}
+                href={getLearningSubjectPath(subject)}
+                className="rounded-xl border bg-card p-5 transition-colors hover:border-primary/50 hover:bg-muted/20"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h3 className="text-lg font-bold">{subject.name}</h3>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      {subject.sections.length} units · {subject.questions}{' '}
+                      questions
+                    </p>
+                  </div>
+                  <BookOpen
+                    aria-hidden="true"
+                    className="size-5 shrink-0 text-primary"
+                  />
+                </div>
+                <ul className="mt-4 space-y-1.5 border-t pt-3">
+                  {subject.sections.slice(0, 3).map((unit) => (
+                    <li
+                      key={unit.id}
+                      className="flex justify-between gap-2 text-xs text-muted-foreground"
+                    >
+                      <span>{unit.name}</span>
+                      <span className="shrink-0">{unit.questions ?? '—'} Q</span>
+                    </li>
+                  ))}
+                </ul>
+                <span className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-primary">
+                  Browse subject
+                  <ArrowRight aria-hidden="true" className="size-4" />
+                </span>
+              </Link>
+            ))}
+          </div>
+        )}
+      </section>
 
       {/* Courses Section */}
       <div className="container mx-auto px-4 py-12">
