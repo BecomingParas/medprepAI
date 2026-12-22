@@ -3,6 +3,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { AdminPagination } from '@/components/ui/admin-pagination';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -292,29 +293,6 @@ export default function AdminSettings() {
                       {assignmentsQuery.data?.total ?? 0} assignments
                     </p>
                   </div>
-                  <div className="flex gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={assignmentOffset === 0 || assignmentsQuery.isFetching}
-                      onClick={() => setAssignmentOffset((offset) => Math.max(0, offset - 25))}
-                    >
-                      Previous
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={
-                        assignmentsQuery.isFetching ||
-                        assignmentOffset + 25 >= (assignmentsQuery.data?.total ?? 0)
-                      }
-                      onClick={() => setAssignmentOffset((offset) => offset + 25)}
-                    >
-                      Next
-                    </Button>
-                  </div>
                 </div>
                 {assignmentsQuery.isError && (
                   <p role="alert" className="mt-3 text-sm text-destructive">
@@ -377,6 +355,17 @@ export default function AdminSettings() {
                   !assignmentsQuery.isError && (
                     <p className="mt-4 text-sm text-muted-foreground">No additional role assignments yet.</p>
                   )
+                )}
+                {assignmentsQuery.data && (
+                  <div className="mt-4">
+                    <AdminPagination
+                      pageIndex={Math.floor(assignmentOffset / 25)}
+                      pageSize={25}
+                      totalCount={assignmentsQuery.data.total}
+                      onPageChange={(page) => setAssignmentOffset(page * 25)}
+                      isDisabled={assignmentsQuery.isFetching}
+                    />
+                  </div>
                 )}
               </section>
 

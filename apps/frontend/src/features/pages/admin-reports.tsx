@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Download } from 'lucide-react';
+import { AdminPagination } from '@/components/ui/admin-pagination';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent } from '@/components/ui/card';
@@ -33,6 +34,8 @@ const dateRanges: { value: AdminDateRange; label: string }[] = [
   { value: 'THIS_YEAR', label: 'This year' },
   { value: 'TODAY', label: 'Today' },
 ];
+
+const pageSize = 25;
 
 type Column = { label: string; key: keyof AdminReportRow };
 
@@ -129,14 +132,17 @@ export default function AdminReports() {
           ) : !query.isError ? <div className="p-10 text-center text-sm text-muted-foreground">No records match these filters.</div> : null}
         </CardContent>
       </Card>
-      <footer className="mt-4 flex items-center justify-between gap-3 text-sm text-muted-foreground">
-        <span>{result ? `${result.total.toLocaleString()} matching records` : ' '}</span>
-        <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" disabled={offset === 0 || query.isFetching} onClick={() => setOffset((value) => Math.max(0, value - 25))}>Previous</Button>
-          <span className="text-xs">Page {Math.floor(offset / 25) + 1}</span>
-          <Button variant="outline" size="sm" disabled={!result || offset + result.rows.length >= result.total || query.isFetching} onClick={() => setOffset((value) => value + 25)}>Next</Button>
+      {result && (
+        <div className="mt-4">
+          <AdminPagination
+            pageIndex={Math.floor(offset / pageSize)}
+            pageSize={pageSize}
+            totalCount={result.total}
+            onPageChange={(page) => setOffset(page * pageSize)}
+            isDisabled={query.isFetching}
+          />
         </div>
-      </footer>
+      )}
     </div>
   );
 }

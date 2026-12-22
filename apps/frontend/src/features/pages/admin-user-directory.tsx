@@ -3,8 +3,8 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight, Search, Users } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Search, Users } from 'lucide-react';
+import { AdminPagination } from '@/components/ui/admin-pagination';
 import { adminUsersOptions, type AdminUserRole } from '@/lib/admin';
 
 const pageSize = 20;
@@ -29,7 +29,6 @@ export default function AdminUserDirectory({
   );
   const users = usersQuery.data?.users ?? [];
   const total = usersQuery.data?.total ?? 0;
-  const pageCount = Math.max(1, Math.ceil(total / pageSize));
   const isStudents = role === 'student';
   const title = isStudents ? 'Students' : 'Teachers';
 
@@ -173,33 +172,17 @@ export default function AdminUserDirectory({
           </div>
         )}
 
-        <div className="flex items-center justify-between border-t px-4 py-3">
-          <p className="text-xs text-muted-foreground">
-            Page {page + 1} of {pageCount}
-          </p>
-          <div className="flex gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={page === 0 || usersQuery.isFetching}
-              onClick={() => setPage((current) => Math.max(0, current - 1))}
-            >
-              <ChevronLeft aria-hidden="true" />
-              Previous
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={page + 1 >= pageCount || usersQuery.isFetching}
-              onClick={() =>
-                setPage((current) => Math.min(pageCount - 1, current + 1))
-              }
-            >
-              Next
-              <ChevronRight aria-hidden="true" />
-            </Button>
+        {usersQuery.isSuccess && (
+          <div className="px-4">
+            <AdminPagination
+              pageIndex={page}
+              pageSize={pageSize}
+              totalCount={total}
+              onPageChange={setPage}
+              isDisabled={usersQuery.isFetching}
+            />
           </div>
-        </div>
+        )}
       </section>
     </div>
   );

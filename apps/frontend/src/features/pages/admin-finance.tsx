@@ -3,9 +3,9 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { CreditCard, RotateCcw, ShieldCheck, TriangleAlert } from 'lucide-react';
+import { AdminPagination } from '@/components/ui/admin-pagination';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { Button } from '@/components/ui/button';
 import {
   adminFinanceOptions,
   adminPaymentsOptions,
@@ -19,6 +19,8 @@ const dateRanges: { value: AdminDateRange; label: string }[] = [
   { value: 'THIS_YEAR', label: 'This year' },
   { value: 'TODAY', label: 'Today' },
 ];
+
+const pageSize = 25;
 
 const money = (amount: number) =>
   new Intl.NumberFormat('en-NP', { style: 'currency', currency: 'NPR', maximumFractionDigits: 0 }).format(amount);
@@ -82,7 +84,17 @@ export default function AdminFinance() {
         <Card className="mt-4 overflow-hidden"><CardContent className="p-0">
           {paymentsQuery.isLoading ? <p className="animate-pulse p-8 text-sm text-muted-foreground">Loading payments…</p> : payments?.rows.length ? <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left text-sm"><thead className="bg-muted/50 text-xs uppercase text-muted-foreground"><tr>{['Date', 'Student', 'Plan', 'Status', 'Amount', 'Method', 'Transaction'].map((column) => <th key={column} className="px-4 py-3">{column}</th>)}</tr></thead><tbody>{payments.rows.map((payment) => <tr key={payment.id} className="border-t"><td className="px-4 py-3">{new Date(payment.createdAt).toLocaleDateString()}</td><td className="px-4 py-3"><span className="block font-medium">{payment.studentName}</span><span className="text-xs text-muted-foreground">{payment.studentEmail}</span></td><td className="px-4 py-3">{payment.plan}</td><td className="px-4 py-3">{payment.status}</td><td className="px-4 py-3">{money(payment.amount)}</td><td className="px-4 py-3">{payment.method}</td><td className="px-4 py-3">{payment.transactionId ?? '—'}</td></tr>)}</tbody></table></div> : !paymentsQuery.isError ? <p className="p-10 text-center text-sm text-muted-foreground">No transactions match these filters.</p> : null}
         </CardContent></Card>
-        <div className="mt-3 flex items-center justify-between text-sm text-muted-foreground"><span>{payments ? `${payments.total.toLocaleString()} transactions` : ''}</span><div className="flex items-center gap-2"><Button variant="outline" size="sm" disabled={offset === 0 || paymentsQuery.isFetching} onClick={() => setOffset((value) => Math.max(0, value - 25))}>Previous</Button><span className="text-xs">Page {Math.floor(offset / 25) + 1}</span><Button variant="outline" size="sm" disabled={!payments || offset + payments.rows.length >= payments.total || paymentsQuery.isFetching} onClick={() => setOffset((value) => value + 25)}>Next</Button></div></div>
+        {payments && (
+          <div className="mt-3">
+            <AdminPagination
+              pageIndex={Math.floor(offset / pageSize)}
+              pageSize={pageSize}
+              totalCount={payments.total}
+              onPageChange={(page) => setOffset(page * pageSize)}
+              isDisabled={paymentsQuery.isFetching}
+            />
+          </div>
+        )}
       </section>
     </div>
   );

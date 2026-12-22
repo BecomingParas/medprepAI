@@ -5,10 +5,6 @@ import { useRouter } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   BookOpen,
-  ChevronLeft,
-  ChevronRight,
-  ChevronsLeft,
-  ChevronsRight,
   Eye,
   Pencil,
   Plus,
@@ -16,10 +12,11 @@ import {
   Star,
   Trash2,
 } from 'lucide-react';
-import { useEffect, useMemo, useState, type MouseEvent } from 'react';
+import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { AdminPagination } from '@/components/ui/admin-pagination';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -61,13 +58,6 @@ import {
   type CourseLevel,
   type CourseStatus,
 } from '@/lib/courses';
-import {
-  Pagination,
-  PaginationContent,
-  PaginationItem,
-  PaginationLink,
-} from '@/components/ui/pagination';
-
 const levelLabels: Record<CourseLevel, string> = {
   BEGINNER: 'Beginner',
   INTERMEDIATE: 'Intermediate',
@@ -153,7 +143,6 @@ export default function AdminCourseManagement() {
   const onError = (error: Error) => toast.error(error.message);
   const courses = coursesQuery.data?.rows ?? [];
   const totalCourses = coursesQuery.data?.total ?? 0;
-  const pageCount = Math.max(1, Math.ceil(totalCourses / pageSize));
   const courseStats = useMemo(
     () => ({
       total: totalCourses,
@@ -168,11 +157,6 @@ export default function AdminCourseManagement() {
     }),
     [courses, totalCourses],
   );
-  useEffect(() => {
-    if (coursesQuery.isSuccess && pageIndex >= pageCount && pageIndex > 0) {
-      setPageIndex(pageCount - 1);
-    }
-  }, [coursesQuery.isSuccess, pageCount, pageIndex]);
   const hasFilters =
     search.length > 0 ||
     statusFilter !== 'ALL' ||
@@ -186,28 +170,6 @@ export default function AdminCourseManagement() {
     setFeaturedOnly(false);
     setPageIndex(0);
   }
-
-  function changePage(nextPage: number) {
-    setPageIndex(Math.max(0, Math.min(nextPage, pageCount - 1)));
-  }
-
-  function navigatePage(nextPage: number) {
-    return (event: MouseEvent<HTMLAnchorElement>) => {
-      event.preventDefault();
-      changePage(nextPage);
-    };
-  }
-
-  const firstItem = totalCourses === 0 ? 0 : pageIndex * pageSize + 1;
-  const lastItem = Math.min((pageIndex + 1) * pageSize, totalCourses);
-  const firstVisiblePage = Math.max(
-    0,
-    Math.min(pageIndex - 2, pageCount - 5),
-  );
-  const visiblePages = Array.from(
-    { length: Math.min(pageCount, 5) },
-    (_, index) => firstVisiblePage + index,
-  );
 
   const createMutation = useMutation({
     mutationFn: createCourse,
@@ -563,146 +525,16 @@ export default function AdminCourseManagement() {
         </ul>
       )}
       {coursesQuery.isSuccess && (
-        <div className="mt-8 grid gap-4 border-t pt-4 sm:grid-cols-[1fr_auto_1fr] sm:items-center">
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <span>Show</span>
-            <Select
-              value={String(pageSize)}
-              onValueChange={(value) => {
-                setPageSize(Number(value));
-                setPageIndex(0);
-              }}
-            >
-              <SelectTrigger
-                aria-label="Rows per page"
-                className="h-9 w-[5.5rem] bg-background"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {[9, 18, 27, 36].map((size) => (
-                  <SelectItem key={size} value={String(size)}>
-                    {size}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <span>per page</span>
-          </div>
-
-          <p className="text-center text-sm text-muted-foreground" aria-live="polite">
-            Showing <span className="font-medium text-foreground">{firstItem}–{lastItem}</span>{' '}
-            of <span className="font-medium text-foreground">{totalCourses}</span>
-          </p>
-
-          <Pagination className="mx-0 w-full justify-end">
-            <PaginationContent>
-              <PaginationItem>
-                <PaginationLink
-                  href="#"
-                  size="icon"
-                  aria-label="Go to first page"
-                  aria-disabled={pageIndex === 0 || coursesQuery.isFetching}
-                  tabIndex={pageIndex === 0 || coursesQuery.isFetching ? -1 : 0}
-                  className={
-                    pageIndex === 0 || coursesQuery.isFetching
-                      ? 'pointer-events-none opacity-50'
-                      : undefined
-                  }
-                  onClick={navigatePage(0)}
-                >
-                  <ChevronsLeft aria-hidden="true" className="size-4" />
-                </PaginationLink>
-              </PaginationItem>
-              <PaginationItem>
-                <PaginationLink
-                  href="#"
-                  size="icon"
-                  aria-label="Go to previous page"
-                  aria-disabled={pageIndex === 0 || coursesQuery.isFetching}
-                  tabIndex={pageIndex === 0 || coursesQuery.isFetching ? -1 : 0}
-                  className={
-                    pageIndex === 0 || coursesQuery.isFetching
-                      ? 'pointer-events-none opacity-50'
-                      : undefined
-                  }
-                  onClick={navigatePage(pageIndex - 1)}
-                >
-                  <ChevronLeft aria-hidden="true" className="size-4" />
-                </PaginationLink>
-              </PaginationItem>
-              {visiblePages.map((page) => (
-                <PaginationItem key={page}>
-                  <PaginationLink
-                    href="#"
-                    isActive={page === pageIndex}
-                    aria-label={`Go to page ${page + 1}`}
-                    aria-disabled={coursesQuery.isFetching}
-                    tabIndex={coursesQuery.isFetching ? -1 : 0}
-                    className={[
-                      page === pageIndex
-                        ? 'bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground'
-                        : undefined,
-                      coursesQuery.isFetching
-                        ? 'pointer-events-none opacity-50'
-                        : undefined,
-                    ]
-                      .filter(Boolean)
-                      .join(' ')}
-                    onClick={navigatePage(page)}
-                  >
-                    {page + 1}
-                  </PaginationLink>
-                </PaginationItem>
-              ))}
-              <PaginationItem>
-                <PaginationLink
-                  href="#"
-                  size="icon"
-                  aria-label="Go to next page"
-                  aria-disabled={
-                    pageIndex >= pageCount - 1 || coursesQuery.isFetching
-                  }
-                  tabIndex={
-                    pageIndex >= pageCount - 1 || coursesQuery.isFetching
-                      ? -1
-                      : 0
-                  }
-                  className={
-                    pageIndex >= pageCount - 1 || coursesQuery.isFetching
-                      ? 'pointer-events-none opacity-50'
-                      : undefined
-                  }
-                  onClick={navigatePage(pageIndex + 1)}
-                >
-                  <ChevronRight aria-hidden="true" className="size-4" />
-                </PaginationLink>
-              </PaginationItem>
-              <PaginationItem>
-                <PaginationLink
-                  href="#"
-                  size="icon"
-                  aria-label="Go to last page"
-                  aria-disabled={
-                    pageIndex >= pageCount - 1 || coursesQuery.isFetching
-                  }
-                  tabIndex={
-                    pageIndex >= pageCount - 1 || coursesQuery.isFetching
-                      ? -1
-                      : 0
-                  }
-                  className={
-                    pageIndex >= pageCount - 1 || coursesQuery.isFetching
-                      ? 'pointer-events-none opacity-50'
-                      : undefined
-                  }
-                  onClick={navigatePage(pageCount - 1)}
-                >
-                  <ChevronsRight aria-hidden="true" className="size-4" />
-                </PaginationLink>
-              </PaginationItem>
-            </PaginationContent>
-          </Pagination>
+        <div className="mt-8">
+          <AdminPagination
+            pageIndex={pageIndex}
+            pageSize={pageSize}
+            totalCount={totalCourses}
+            onPageChange={setPageIndex}
+            onPageSizeChange={setPageSize}
+            pageSizeOptions={[9, 18, 27, 36]}
+            isDisabled={coursesQuery.isFetching}
+          />
         </div>
       )}
 
