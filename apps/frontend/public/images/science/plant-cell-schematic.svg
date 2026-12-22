@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 600" fill="none">
+  <defs>
+    <linearGradient id="cytoplasm" x1="120" y1="80" x2="780" y2="530" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#F0F9E8"/>
+      <stop offset="1" stop-color="#D9EFD2"/>
+    </linearGradient>
+    <linearGradient id="vacuole" x1="375" y1="174" x2="658" y2="448" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#E4F5FF"/>
+      <stop offset="1" stop-color="#B9DDF2"/>
+    </linearGradient>
+    <linearGradient id="chloroplast" x1="178" y1="346" x2="330" y2="433" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#A9D98B"/>
+      <stop offset="1" stop-color="#5BA56C"/>
+    </linearGradient>
+    <filter id="soft-shadow" x="0" y="0" width="900" height="600" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse">
+      <feGaussianBlur stdDeviation="10"/>
+    </filter>
+  </defs>
+  <path d="M142 91h616c43 0 78 35 78 78v262c0 43-35 78-78 78H142c-43 0-78-35-78-78V169c0-43 35-78 78-78Z" fill="#CBD5E1" opacity=".22" filter="url(#soft-shadow)"/>
+  <rect x="78" y="58" width="744" height="484" rx="88" fill="#72A96E" stroke="#477C55" stroke-width="12"/>
+  <rect x="99" y="79" width="702" height="442" rx="70" fill="url(#cytoplasm)" stroke="#D8F0D0" stroke-width="7"/>
+
+  <path d="M389 201c49-41 139-37 201 2 65 41 93 118 63 184-30 65-116 92-188 78-72-14-131-74-128-143 2-47 15-91 52-121Z" fill="url(#vacuole)" stroke="#8EC5E0" stroke-width="5"/>
+  <path d="M413 220c47-32 119-28 167 4 52 34 74 94 52 146-24 55-94 75-153 63-60-12-107-62-105-117 1-39 12-73 39-96Z" stroke="#F8FDFF" stroke-width="5" opacity=".8"/>
+
+  <ellipse cx="267" cy="216" rx="82" ry="67" fill="#C5B8E9" stroke="#8D79C8" stroke-width="6"/>
+  <ellipse cx="286" cy="226" rx="25" ry="21" fill="#8D79C8"/>
+  <path d="M202 192c18-23 45-36 73-36" stroke="#EDE8FB" stroke-width="7" stroke-linecap="round"/>
+
+  <g transform="rotate(-18 247 389)">
+    <ellipse cx="247" cy="389" rx="82" ry="43" fill="url(#chloroplast)" stroke="#43885A" stroke-width="6"/>
+    <path d="M190 374h108M182 389h130M194 404h105" stroke="#3F8154" stroke-width="7" stroke-linecap="round"/>
+    <path d="M218 368v42M257 365v48M283 371v37" stroke="#BFE5A5" stroke-width="4" stroke-linecap="round"/>
+  </g>
+  <g transform="rotate(15 650 205)">
+    <ellipse cx="650" cy="205" rx="73" ry="38" fill="url(#chloroplast)" stroke="#43885A" stroke-width="6"/>
+    <path d="M601 192h96M589 205h119M604 218h94" stroke="#3F8154" stroke-width="6" stroke-linecap="round"/>
+  </g>
+
+  <path d="M487 133c25-25 64-25 83 0 18 24 11 56-13 70-25 14-58 5-70-18-9-17-8-37 0-52Z" fill="#F2B1A2" stroke="#CA796E" stroke-width="5"/>
+  <path d="M500 147c13-12 26 18 39 5s17-2 23 9M495 164c12-12 25 17 38 5s16-2 23 8" stroke="#CA796E" stroke-width="4" stroke-linecap="round"/>
+
+  <path d="M337 300c28-22 53-18 77-3M334 316c29-20 54-17 75-2M331 332c27-18 50-16 70-1" stroke="#C28F56" stroke-width="5" stroke-linecap="round"/>
+  <path d="M328 280c31-28 67-33 94-24M324 354c28 17 53 22 79 15" stroke="#A97BC1" stroke-width="5" stroke-linecap="round"/>
+  <g fill="#72849A">
+    <circle cx="356" cy="286" r="4"/><circle cx="378" cy="306" r="4"/><circle cx="350" cy="339" r="4"/>
+    <circle cx="708" cy="333" r="4"/><circle cx="736" cy="361" r="4"/><circle cx="700" cy="385" r="4"/>
+    <circle cx="365" cy="422" r="4"/><circle cx="394" cy="448" r="4"/><circle cx="704" cy="145" r="4"/>
+  </g>
+</svg>
