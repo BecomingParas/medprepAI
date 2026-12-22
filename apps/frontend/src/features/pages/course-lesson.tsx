@@ -97,31 +97,44 @@ export default function CourseLesson({
             : 'This lesson may be unpublished or the course link is not available.'}
         </p>
         {enrollmentRequired ? (
-          <Button
-            className="mt-6"
-            disabled={
-              enrollMutation.isPending ||
-              !course ||
-              (course.price != null && course.price > 0)
-            }
-            onClick={() => enrollMutation.mutate()}
-          >
-            {enrollMutation.isPending
-              ? 'Enrolling…'
-              : course?.price != null && course.price > 0
-                ? 'Payment required'
-                : 'Enroll in course'}
-          </Button>
+          course && course.price > 0 ? (
+            <Button asChild className="mt-6" variant="outline">
+              <Link
+                href={`/contact?topic=course-enrollment&course=${encodeURIComponent(course.title)}`}
+              >
+                Ask about course enrollment
+              </Link>
+            </Button>
+          ) : (
+            <Button
+              className="mt-6"
+              disabled={enrollMutation.isPending || !course}
+              onClick={() => enrollMutation.mutate()}
+            >
+              {enrollMutation.isPending ? 'Enrolling…' : 'Enroll in free course'}
+            </Button>
+          )
         ) : (
           <Button asChild className="mt-6" variant="outline">
             <Link href={`/learn/${courseSlug}`}>Back to course outline</Link>
           </Button>
         )}
+        {enrollMutation.isError ? (
+          <p role="alert" className="mt-4 text-sm text-destructive">
+            Could not enroll in this course: {enrollMutation.error.message}
+          </p>
+        ) : null}
       </main>
     );
   }
 
   const isCompleted = progressQuery.data?.isCompleted ?? false;
+  const hasLessonContent = Boolean(
+    lesson.content?.replace(/<[^>]*>/g, '').trim() ||
+      lesson.videoUrl ||
+      lesson.resources.length ||
+      lesson.relatedQuestions.length,
+  );
 
   return (
     <main className="mx-auto w-full max-w-5xl px-5 py-10 md:px-8">
@@ -174,10 +187,54 @@ export default function CourseLesson({
         ) : null}
         {lesson.content ? (
           <div className="prose prose-neutral max-w-none dark:prose-invert" dangerouslySetInnerHTML={{ __html: lesson.content }} />
-        ) : (
-          <p className="text-sm text-muted-foreground">Lesson content has not been added yet.</p>
-        )}
+        ) : null}
+        {!hasLessonContent ? (
+          <div
+            role="status"
+            className="rounded-lg border border-dashed bg-muted/20 p-5 text-sm text-muted-foreground"
+          >
+            Lesson materials are being prepared. This lesson cannot be marked
+            complete until notes, a video, resources, or practice questions are
+            available.
+          </div>
+        ) : null}
       </article>
+
+      {lesson.relatedQuestions.length > 0 ? (
+        <section className="mt-6 rounded-xl border p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="font-bold">Practice questions</h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Review these questions, then try the full topic practice.
+              </p>
+            </div>
+            <Button asChild variant="outline" size="sm">
+              <Link
+                href={`/practice?chapter=${encodeURIComponent(lesson.relatedQuestions[0].chapter)}`}
+              >
+                Practice this topic
+              </Link>
+            </Button>
+          </div>
+          <ol className="mt-4 space-y-4">
+            {lesson.relatedQuestions.map((question) => (
+              <li key={question.id} className="rounded-lg bg-muted/30 p-4">
+                <p className="text-sm font-medium">{question.stem}</p>
+                {question.options.length > 0 ? (
+                  <ul className="mt-3 grid gap-2 text-sm text-muted-foreground sm:grid-cols-2">
+                    {question.options.map((option, index) => (
+                      <li key={`${question.id}-${index}`}>
+                        {String.fromCharCode(65 + index)}. {option}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </li>
+            ))}
+          </ol>
+        </section>
+      ) : null}
 
       {lesson.resources.length > 0 ? (
         <section className="mt-6 rounded-xl border p-5">
@@ -211,10 +268,16 @@ export default function CourseLesson({
           <span />
         )}
         <Button
-          disabled={isCompleted || completeMutation.isPending}
+          disabled={
+            isCompleted || completeMutation.isPending || !hasLessonContent
+          }
           onClick={() => completeMutation.mutate()}
         >
-          {isCompleted ? 'Lesson completed' : completeMutation.isPending ? 'Saving…' : 'Mark lesson complete'}
+          {isCompleted
+            ? 'Lesson completed'
+            : completeMutation.isPending
+              ? 'Saving…'
+              : 'Mark lesson complete'}
           {!isCompleted ? <CheckCircle2 className="size-4" /> : null}
         </Button>
         {lesson.navigation.nextLesson ? (
@@ -230,6 +293,11 @@ export default function CourseLesson({
       {enrollmentQuery.isError ? (
         <p className="mt-4 text-xs text-destructive">
           Enrollment status could not be loaded.
+        </p>
+      ) : null}
+      {completeMutation.isError ? (
+        <p role="alert" className="mt-4 text-sm text-destructive">
+          Could not save lesson completion: {completeMutation.error.message}
         </p>
       ) : null}
     </main>

@@ -148,10 +148,8 @@ export type LessonDetail = Lesson & {
     stem: string;
     options: string[];
     difficulty: string;
-    chapterRecord: {
-      subject: string;
-      name: string;
-    };
+    subject: string;
+    chapter: string;
   }>;
   navigation: {
     prevLesson?: { id: string; title: string; slug: string } | null;
