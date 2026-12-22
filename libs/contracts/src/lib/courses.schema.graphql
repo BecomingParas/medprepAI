@@ -202,6 +202,7 @@ extend type Query {
   courseBySlug(slug: String!): Course
   lessonBySlug(courseSlug: String!, lessonSlug: String!): LessonDetail
   myLessonProgress(lessonId: ID!): LessonProgress
+  myCourseEnrollment(courseId: ID!): Boolean!
   
   # Admin queries
   adminCourses: [Course!]!
@@ -223,6 +224,7 @@ extend type Mutation {
   # Progress tracking
   markLessonComplete(lessonId: ID!): LessonProgress!
   updateLessonProgress(lessonId: ID!, position: Int!): LessonProgress!
+  enrollInCourse(courseId: ID!): Boolean!
   
   # Course management
   createCourse(input: CourseInput!): Course!

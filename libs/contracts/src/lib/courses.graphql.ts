@@ -197,6 +197,7 @@ export const coursesTypeDefs = `#graphql
     courseBySlug(slug: String!): Course
     lessonBySlug(courseSlug: String!, lessonSlug: String!): LessonDetail
     myLessonProgress(lessonId: ID!): LessonProgress
+    myCourseEnrollment(courseId: ID!): Boolean!
     adminCourses: [Course!]!
     adminCoursesPage(
       limit: Int!
@@ -216,6 +217,7 @@ export const coursesTypeDefs = `#graphql
   extend type Mutation {
     markLessonComplete(lessonId: ID!): LessonProgress!
     updateLessonProgress(lessonId: ID!, position: Int!): LessonProgress!
+    enrollInCourse(courseId: ID!): Boolean!
     createCourse(input: CourseInput!): Course!
     updateCourse(id: ID!, input: CourseInput!): Course!
     deleteCourse(id: ID!): Boolean!
@@ -349,6 +351,18 @@ export const LESSON_DETAIL_QUERY = gql`
         }
       }
     }
+  }
+`;
+
+export const MY_COURSE_ENROLLMENT_QUERY = gql`
+  query MyCourseEnrollment($courseId: ID!) {
+    myCourseEnrollment(courseId: $courseId)
+  }
+`;
+
+export const ENROLL_IN_COURSE_MUTATION = gql`
+  mutation EnrollInCourse($courseId: ID!) {
+    enrollInCourse(courseId: $courseId)
   }
 `;
 

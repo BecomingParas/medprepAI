@@ -25,6 +25,8 @@ import {
   COURSE_DETAIL_QUERY,
   LESSON_DETAIL_QUERY,
   MY_LESSON_PROGRESS_QUERY,
+  MY_COURSE_ENROLLMENT_QUERY,
+  ENROLL_IN_COURSE_MUTATION,
   MARK_LESSON_COMPLETE_MUTATION,
   UPDATE_LESSON_PROGRESS_MUTATION,
 } from '@sass-project/contracts';
@@ -256,6 +258,29 @@ export const lessonProgressOptions = (lessonId: string) =>
     queryFn: () => getMyLessonProgress(lessonId),
     staleTime: 30_000,
   });
+
+export async function getMyCourseEnrollment(courseId: string): Promise<boolean> {
+  const result = await graphqlRequest<{ myCourseEnrollment: boolean }>(
+    MY_COURSE_ENROLLMENT_QUERY,
+    { courseId },
+  );
+  return result.myCourseEnrollment;
+}
+
+export const courseEnrollmentOptions = (courseId: string) =>
+  queryOptions({
+    queryKey: ['course-enrollment', courseId],
+    queryFn: () => getMyCourseEnrollment(courseId),
+    staleTime: 30_000,
+  });
+
+export async function enrollInCourse(courseId: string): Promise<boolean> {
+  const result = await graphqlRequest<{ enrollInCourse: boolean }>(
+    ENROLL_IN_COURSE_MUTATION,
+    { courseId },
+  );
+  return result.enrollInCourse;
+}
 
 export async function markLessonComplete(lessonId: string): Promise<LessonProgress> {
   const result = await graphqlRequest<{ markLessonComplete: LessonProgress }>(

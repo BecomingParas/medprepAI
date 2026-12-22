@@ -128,6 +128,54 @@ async function validateInstructorId(
   return instructor.id;
 }
 
+async function validateLessonAccess(
+  lessonId: string,
+  userId: string,
+  context: LearningContext,
+): Promise<void> {
+  const lesson = await context.prisma.lesson.findFirst({
+    where: {
+      id: lessonId,
+      isPublished: true,
+      module: {
+        isPublished: true,
+        course: { status: 'PUBLISHED' },
+      },
+    },
+    select: {
+      isFreePreview: true,
+      module: {
+        select: {
+          courseId: true,
+        },
+      },
+    },
+  });
+  if (!lesson) {
+    throw new GraphQLError('Lesson not found', {
+      extensions: { code: 'NOT_FOUND' },
+    });
+  }
+  if (lesson.isFreePreview) return;
+  const enrollment = await context.prisma.enrollment.findUnique({
+    where: {
+      userId_courseId: {
+        userId,
+        courseId: lesson.module.courseId,
+      },
+    },
+    select: { status: true },
+  });
+  if (
+    !enrollment ||
+    (enrollment.status !== 'ACTIVE' && enrollment.status !== 'COMPLETED')
+  ) {
+    throw new GraphQLError('Enrollment required', {
+      extensions: { code: 'FORBIDDEN' },
+    });
+  }
+}
+
 export const courseResolvers = {
   Query: {
     // Student queries
@@ -226,9 +274,12 @@ export const courseResolvers = {
               courseId: lesson.module.course.id,
             },
           },
+          select: { status: true },
         });
-
-        if (!enrollment) {
+        if (
+          !enrollment ||
+          (enrollment.status !== 'ACTIVE' && enrollment.status !== 'COMPLETED')
+        ) {
           throw new GraphQLError('Enrollment required', {
             extensions: { code: 'FORBIDDEN' },
           });
@@ -263,6 +314,24 @@ export const courseResolvers = {
           },
         },
       });
+    },
+
+    myCourseEnrollment: async (
+      _parent: unknown,
+      { courseId }: { courseId: string },
+      context: LearningContext,
+    ) => {
+      const user = requireUser(context.user);
+      const enrollment = await context.prisma.enrollment.findUnique({
+        where: {
+          userId_courseId: {
+            userId: user.id,
+            courseId,
+          },
+        },
+        select: { status: true },
+      });
+      return enrollment?.status === 'ACTIVE' || enrollment?.status === 'COMPLETED';
     },
 
     // Admin queries
@@ -556,6 +625,45 @@ export const courseResolvers = {
   },
 
   Mutation: {
+    enrollInCourse: async (
+      _parent: unknown,
+      { courseId }: { courseId: string },
+      context: LearningContext,
+    ) => {
+      const user = requireUser(context.user);
+      const course = await context.prisma.course.findFirst({
+        where: { id: courseId, status: 'PUBLISHED' },
+        select: { id: true, price: true },
+      });
+      if (!course) {
+        throw new GraphQLError('Course not found', {
+          extensions: { code: 'NOT_FOUND' },
+        });
+      }
+      if (Number(course.price) > 0) {
+        throw new GraphQLError('This course requires payment before enrollment.', {
+          extensions: { code: 'FORBIDDEN' },
+        });
+      }
+      await context.prisma.enrollment.upsert({
+        where: {
+          userId_courseId: {
+            userId: user.id,
+            courseId: course.id,
+          },
+        },
+        create: {
+          userId: user.id,
+          courseId: course.id,
+          status: 'ACTIVE',
+        },
+        update: {
+          status: 'ACTIVE',
+          completedAt: null,
+        },
+      });
+      return true;
+    },
     // Progress tracking
     markLessonComplete: async (
       _parent: unknown,
@@ -563,6 +671,7 @@ export const courseResolvers = {
       context: LearningContext,
     ) => {
       const user = requireUser(context.user);
+      await validateLessonAccess(lessonId, user.id, context);
       return context.prisma.lessonProgress.upsert({
         where: {
           userId_lessonId: {
@@ -591,6 +700,7 @@ export const courseResolvers = {
       context: LearningContext,
     ) => {
       const user = requireUser(context.user);
+      await validateLessonAccess(lessonId, user.id, context);
       return context.prisma.lessonProgress.upsert({
         where: {
           userId_lessonId: {

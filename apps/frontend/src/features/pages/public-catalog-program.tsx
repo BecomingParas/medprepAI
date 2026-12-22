@@ -242,7 +242,12 @@ export default function PublicCatalogProgram({ slug }: { slug: string }) {
                   <ul className="mt-4 space-y-3">
                     {module.lessons.map((lesson) => (
                       <li key={lesson.id} className="border-t pt-3">
-                        <p className="text-sm font-medium">{lesson.title}</p>
+                        <Link
+                          href={`/learn/${courseQuery.data.slug}/lessons/${lesson.slug}`}
+                          className="text-sm font-medium hover:text-primary"
+                        >
+                          {lesson.title}
+                        </Link>
                         {lesson.description && (
                           <p className="mt-1 text-xs leading-5 text-muted-foreground">
                             {lesson.description}
