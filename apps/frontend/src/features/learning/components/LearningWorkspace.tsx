@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { useSuspenseQueries } from '@tanstack/react-query';
+import { useQuery, useSuspenseQueries } from '@tanstack/react-query';
 import {
   ArrowRight,
   Atom,
@@ -18,12 +18,14 @@ import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { LessonVisual } from '@/components/LessonVisual';
 import { QuestionReview } from '@/components/QuestionReview';
+import { BiologyVisualGallery } from './BiologyVisualGallery';
 import {
   ScienceImageViewer,
   type ScienceImageAnnotation,
 } from '@/components/science-visualizer/ScienceImageViewer';
 import {
   learningOptions,
+  mecLearningModuleOptions,
   mecLearningSyllabusOptions,
 } from '@/lib/learning';
 import {
@@ -134,6 +136,17 @@ export default function LearningWorkspace({
   const [topic, setTopic] = useState<LearningTopic>(
     initialTopic ?? defaultTopic,
   );
+  const isBiologyTopic =
+    topic.subject === 'Zoology' || topic.subject === 'Botany';
+  const unitNodeCode = `group-1/${topic.subjectSlug}/${topic.unitSlug}`;
+  const topicModuleQuery = useQuery({
+    ...mecLearningModuleOptions(unitNodeCode),
+    enabled: isBiologyTopic,
+  });
+  const topicVisualResources =
+    topicModuleQuery.data?.sections.find(
+      (section) => section.slug === topic.id,
+    )?.resources ?? [];
   const [simulationContext, setSimulationContext] = useState('');
   const [activeTab, setActiveTab] = useState('learn');
   const currentTopicQuestions = data.questions.filter(
@@ -411,7 +424,11 @@ export default function LearningWorkspace({
                   <div className="mt-5">
                     <LessonVisual subject={topic.questionSubject} />
                   </div>
-                ) : (
+                ) : isBiologyTopic && topicModuleQuery.isPending ? (
+                  <p className="mt-5 text-sm text-muted-foreground" role="status">
+                    Loading topic figures…
+                  </p>
+                ) : isBiologyTopic && topicVisualResources.length > 0 ? null : (
                   <div className="mt-5 grid min-h-48 place-items-center rounded-md border border-dashed bg-muted/20 p-6 text-center">
                     <div>
                       <Box className="mx-auto size-8 text-muted-foreground" />
@@ -422,9 +439,20 @@ export default function LearningWorkspace({
                     </div>
                   </div>
                 )}
+                {isBiologyTopic && topicModuleQuery.isError ? (
+                  <p className="mt-5 text-sm text-destructive" role="alert">
+                    Could not load topic figures: {topicModuleQuery.error.message}
+                  </p>
+                ) : null}
+                {isBiologyTopic && topicVisualResources.length > 0 ? (
+                  <BiologyVisualGallery
+                    title={topic.name}
+                    resources={topicVisualResources}
+                  />
+                ) : null}
                 <p className="mt-4 text-xs leading-5 text-muted-foreground">
-                  Diagrams are schematic and not drawn to scale. Use the
-                  equations and sign conventions shown in the lesson.
+                  Some diagrams are schematic and not drawn to scale. Read
+                  image labels alongside the topic notes.
                 </p>
               </section>
             </TabsContent>
