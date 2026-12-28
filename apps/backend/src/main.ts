@@ -21,10 +21,12 @@ import express from 'express';
 import { rateLimit } from 'express-rate-limit';
 import {
   GraphQLError,
+  GraphQLScalarType,
   Kind,
   type FragmentDefinitionNode,
   type SelectionSetNode,
   type ValidationRule,
+  valueFromASTUntyped,
 } from 'graphql';
 import { createServer, type IncomingHttpHeaders } from 'http';
 import * as path from 'path';
@@ -56,6 +58,13 @@ import {
 import { logPaymentEvent } from './lib/audit-logger.js';
 
 const app = express();
+
+const jsonScalar = new GraphQLScalarType({
+  name: 'JSON',
+  serialize: (value: unknown) => value,
+  parseValue: (value: unknown) => value,
+  parseLiteral: (node, variables) => valueFromASTUntyped(node, variables),
+});
 
 // Parse cookies for Better Auth session handling
 app.use(cookieParser());
@@ -536,6 +545,7 @@ const httpServer = createServer(app);
 const graphqlServer = new ApolloServer({
   typeDefs: [todoTypeDefs, learningTypeDefs, coursesTypeDefs, adminTypeDefs],
   resolvers: {
+    JSON: jsonScalar,
     Query: {
       ...todoResolvers.Query,
       ...learningResolvers.Query,
@@ -558,6 +568,7 @@ const graphqlServer = new ApolloServer({
     Todo: todoResolvers.Todo,
     LearningQuestion: learningResolvers.LearningQuestion,
     LearningAttempt: learningResolvers.LearningAttempt,
+    LessonDetail: courseResolvers.LessonDetail,
     MecLearningObjective: learningResolvers.MecLearningObjective,
     MecLearningSection: learningResolvers.MecLearningSection,
     MecLearningSectionState: learningResolvers.MecLearningSectionState,

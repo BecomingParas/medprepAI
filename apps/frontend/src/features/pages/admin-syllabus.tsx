@@ -7,6 +7,7 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { AdminPagination } from '@/components/ui/admin-pagination';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -101,6 +102,15 @@ export default function AdminSyllabus() {
   const groupsQuery = useQuery(adminEntranceSyllabusGroupsOptions());
   const [editing, setEditing] = useState<EntranceSyllabusGroupInput | null>(
     null,
+  );
+  const [pageIndex, setPageIndex] = useState(0);
+  const [pageSize, setPageSize] = useState(9);
+  const groups = groupsQuery.data ?? [];
+  const pageCount = Math.max(1, Math.ceil(groups.length / pageSize));
+  const currentPage = Math.min(pageIndex, pageCount - 1);
+  const visibleGroups = groups.slice(
+    currentPage * pageSize,
+    (currentPage + 1) * pageSize,
   );
   const refresh = async () => {
     await Promise.all([
@@ -231,7 +241,7 @@ export default function AdminSyllabus() {
       )}
       {groupsQuery.isSuccess && (
         <ul className="mt-8 space-y-3">
-          {groupsQuery.data.map((group) => (
+          {visibleGroups.map((group) => (
             <li
               key={group.id}
               className="flex flex-wrap items-center justify-between gap-4 rounded-xl border bg-card p-4"
@@ -301,12 +311,24 @@ export default function AdminSyllabus() {
               </div>
             </li>
           ))}
-          {groupsQuery.data.length === 0 && (
+          {groups.length === 0 && (
             <li className="rounded-xl border border-dashed p-10 text-center text-sm text-muted-foreground">
               No syllabus groups yet. Add the first group.
             </li>
           )}
         </ul>
+      )}
+      {groupsQuery.isSuccess && (
+        <div className="mt-8">
+          <AdminPagination
+            pageIndex={pageIndex}
+            pageSize={pageSize}
+            totalCount={groups.length}
+            onPageChange={setPageIndex}
+            onPageSizeChange={setPageSize}
+            pageSizeOptions={[9, 18, 27, 36]}
+          />
+        </div>
       )}
 
       <Dialog

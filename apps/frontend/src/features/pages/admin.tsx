@@ -8,6 +8,7 @@ import { Archive, ArchiveRestore, Pencil, Plus, ShieldCheck, Trash2 } from 'luci
 import { toast } from 'sonner';
 import { archiveQuestion, learningOptions, mecGroupISyllabusOptions, optionsOf, type Question } from '@/lib/learning';
 import { saveQuestion, deleteQuestion, saveChapter, deleteChapter, type QuestionInput, type ChapterInput } from '@/lib/admin.functions';
+import { AdminPagination } from '@/components/ui/admin-pagination';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -55,6 +56,10 @@ export default function Admin() {
   const qc = useQueryClient();
   const router = useRouter();
   const [subjectFilter, setSubjectFilter] = useState('all');
+  const [questionPage, setQuestionPage] = useState(0);
+  const [chapterPage, setChapterPage] = useState(0);
+  const [questionPageSize, setQuestionPageSize] = useState(9);
+  const [chapterPageSize, setChapterPageSize] = useState(9);
   const [editing, setEditing] = useState<QuestionInput | null>(null);
   const [editingChapter, setEditingChapter] = useState<ChapterInput | null>(null);
   const subjectCode = editing?.subject
@@ -105,6 +110,19 @@ export default function Admin() {
   });
 
   const questions = data.questions.filter(q => subjectFilter === 'all' || q.subject === subjectFilter);
+  const questionPageCount = Math.max(1, Math.ceil(questions.length / questionPageSize));
+  const currentQuestionPage = Math.min(questionPage, questionPageCount - 1);
+  const visibleQuestions = questions.slice(
+    currentQuestionPage * questionPageSize,
+    (currentQuestionPage + 1) * questionPageSize,
+  );
+  const chapters = data.chapters;
+  const chapterPageCount = Math.max(1, Math.ceil(chapters.length / chapterPageSize));
+  const currentChapterPage = Math.min(chapterPage, chapterPageCount - 1);
+  const visibleChapters = chapters.slice(
+    currentChapterPage * chapterPageSize,
+    (currentChapterPage + 1) * chapterPageSize,
+  );
   const chapterNames = (subject: string) => data.chapters.filter(c => c.subject === subject).map(c => c.name);
 
   return (
@@ -158,18 +176,32 @@ export default function Admin() {
 
         <TabsContent value="questions" className="mt-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <Select value={subjectFilter} onValueChange={setSubjectFilter}>
+            <Select
+              value={subjectFilter}
+              onValueChange={(value) => {
+                setSubjectFilter(value);
+                setQuestionPage(0);
+              }}
+            >
               <SelectTrigger className="w-44" aria-label="Filter by subject"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All subjects</SelectItem>
                 {SUBJECTS.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
               </SelectContent>
             </Select>
-            <Button onClick={() => setEditing(emptyQuestion())}><Plus className="size-4" />New question</Button>
+            <Button
+              onClick={() => {
+                setQuestionPage(0);
+                setEditing(emptyQuestion());
+              }}
+            >
+              <Plus className="size-4" />
+              New question
+            </Button>
           </div>
 
           <ul className="mt-5 space-y-3">
-            {questions.map(q => (
+            {visibleQuestions.map(q => (
               <li key={q.id} className="rounded-xl border bg-card p-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0 flex-1">
@@ -227,34 +259,105 @@ export default function Admin() {
             ))}
             {questions.length === 0 && <li className="rounded-xl border border-dashed p-10 text-center text-sm text-muted-foreground">No questions match this filter.</li>}
           </ul>
+          <div className="mt-8">
+            <AdminPagination
+              pageIndex={questionPage}
+              pageSize={questionPageSize}
+              totalCount={questions.length}
+              onPageChange={setQuestionPage}
+              onPageSizeChange={setQuestionPageSize}
+              pageSizeOptions={[9, 18, 27, 36]}
+            />
+          </div>
         </TabsContent>
 
         <TabsContent value="chapters" className="mt-6">
           <div className="flex justify-end">
-            <Button onClick={() => setEditingChapter({ subject: 'Biology', name: '', overview: '' })}><Plus className="size-4" />New chapter</Button>
+            <Button
+              onClick={() => {
+                setChapterPage(0);
+                setEditingChapter({
+                  subject: 'Biology',
+                  name: '',
+                  overview: '',
+                });
+              }}
+            >
+              <Plus className="size-4" />
+              New chapter
+            </Button>
           </div>
           <div className="mt-5 space-y-6">
-            {SUBJECTS.map(subject => (
-              <section key={subject}>
-                <h2 className="text-sm font-bold uppercase tracking-wide text-muted-foreground">{subject}</h2>
-                <ul className="mt-3 grid gap-3 sm:grid-cols-2">
-                  {data.chapters.filter(c => c.subject === subject).map(c => (
-                    <li key={c.id} className="rounded-xl border bg-card p-4">
-                      <div className="flex items-start justify-between gap-3">
-                        <div>
-                          <p className="text-sm font-semibold">{c.name}</p>
-                          <p className="mt-1 line-clamp-2 text-xs leading-5 text-muted-foreground">{c.overview || 'No overview yet.'}</p>
+            {SUBJECTS.map((subject) => {
+              const subjectChapters = visibleChapters.filter(
+                (chapter) => chapter.subject === subject,
+              );
+              if (subjectChapters.length === 0) return null;
+              return (
+                <section key={subject}>
+                  <h2 className="text-sm font-bold uppercase tracking-wide text-muted-foreground">
+                    {subject}
+                  </h2>
+                  <ul className="mt-3 grid gap-3 sm:grid-cols-2">
+                    {subjectChapters.map((chapter) => (
+                      <li
+                        key={chapter.id}
+                        className="rounded-xl border bg-card p-4"
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div>
+                            <p className="text-sm font-semibold">{chapter.name}</p>
+                            <p className="mt-1 line-clamp-2 text-xs leading-5 text-muted-foreground">
+                              {chapter.overview || 'No overview yet.'}
+                            </p>
+                          </div>
+                          <div className="flex shrink-0 gap-1.5">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              aria-label={`Edit ${chapter.name}`}
+                              onClick={() =>
+                                setEditingChapter({
+                                  id: chapter.id,
+                                  subject: chapter.subject,
+                                  name: chapter.name,
+                                  overview: chapter.overview,
+                                })
+                              }
+                            >
+                              <Pencil className="size-4" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              aria-label={`Delete ${chapter.name}`}
+                              onClick={() => delChapterMut.mutate(chapter.id)}
+                            >
+                              <Trash2 className="size-4 text-destructive" />
+                            </Button>
+                          </div>
                         </div>
-                        <div className="flex shrink-0 gap-1.5">
-                          <Button variant="ghost" size="icon" aria-label={`Edit ${c.name}`} onClick={() => setEditingChapter({ id: c.id, subject: c.subject, name: c.name, overview: c.overview })}><Pencil className="size-4" /></Button>
-                          <Button variant="ghost" size="icon" aria-label={`Delete ${c.name}`} onClick={() => delChapterMut.mutate(c.id)}><Trash2 className="size-4 text-destructive" /></Button>
-                        </div>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ))}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              );
+            })}
+            {chapters.length === 0 && (
+              <p className="rounded-xl border border-dashed p-10 text-center text-sm text-muted-foreground">
+                No chapters yet. Add the first chapter.
+              </p>
+            )}
+          </div>
+          <div className="mt-8">
+            <AdminPagination
+              pageIndex={chapterPage}
+              pageSize={chapterPageSize}
+              totalCount={chapters.length}
+              onPageChange={setChapterPage}
+              onPageSizeChange={setChapterPageSize}
+              pageSizeOptions={[9, 18, 27, 36]}
+            />
           </div>
         </TabsContent>
       </Tabs>

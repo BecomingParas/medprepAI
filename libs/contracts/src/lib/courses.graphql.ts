@@ -4,6 +4,7 @@ export const coursesTypeDefs = `#graphql
   # Scalars (if not already defined in other schemas)
   scalar DateTime
   scalar BigInt
+  scalar JSON
 
   # User type for instructor reference
   type User {
@@ -117,11 +118,19 @@ export const coursesTypeDefs = `#graphql
 
   type LessonDetail {
     id: ID!
+    updatedAt: DateTime!
     title: String!
     slug: String!
     description: String
     type: LessonType!
     content: String
+    contentBlocks: JSON
+    adminContentVersions: LessonContentVersions
+    learningObjectives: [String!]!
+    difficulty: CourseLevel
+    seoTitle: String
+    seoDescription: String
+    featuredImage: String
     videoUrl: String
     duration: Int!
     isPublished: Boolean!
@@ -130,6 +139,11 @@ export const coursesTypeDefs = `#graphql
     resources: [LessonResource!]!
     relatedQuestions: [LearningQuestion!]!
     navigation: LessonNavigation!
+  }
+
+  type LessonContentVersions {
+    draft: JSON
+    published: JSON
   }
 
   enum CourseLevel {
@@ -186,10 +200,25 @@ export const coursesTypeDefs = `#graphql
     description: String
     type: LessonType
     content: String
+    contentBlocks: JSON
+    learningObjectives: [String!]
+    difficulty: CourseLevel
+    seoTitle: String
+    seoDescription: String
+    featuredImage: String
+    expectedUpdatedAt: String
     videoUrl: String
     duration: Int
     isFreePreview: Boolean
     isPublished: Boolean
+  }
+
+  input LessonResourceInput {
+    title: String!
+    type: ResourceType!
+    url: String!
+    fileSize: BigInt
+    mimeType: String
   }
 
   extend type Query {
@@ -197,6 +226,7 @@ export const coursesTypeDefs = `#graphql
     courseBySlug(slug: String!): Course
     lessonBySlug(courseSlug: String!, lessonSlug: String!): LessonDetail
     myLessonProgress(lessonId: ID!): LessonProgress
+    myCourseEnrollment(courseId: ID!): Boolean!
     adminCourses: [Course!]!
     adminCoursesPage(
       limit: Int!
@@ -216,6 +246,7 @@ export const coursesTypeDefs = `#graphql
   extend type Mutation {
     markLessonComplete(lessonId: ID!): LessonProgress!
     updateLessonProgress(lessonId: ID!, position: Int!): LessonProgress!
+    enrollInCourse(courseId: ID!): Boolean!
     createCourse(input: CourseInput!): Course!
     updateCourse(id: ID!, input: CourseInput!): Course!
     deleteCourse(id: ID!): Boolean!
@@ -229,6 +260,8 @@ export const coursesTypeDefs = `#graphql
     createLesson(moduleId: ID!, input: LessonInput!): Lesson!
     updateLesson(id: ID!, input: LessonInput!): Lesson!
     deleteLesson(id: ID!): Boolean!
+    createLessonResource(lessonId: ID!, input: LessonResourceInput!): LessonResource!
+    deleteLessonResource(id: ID!): Boolean!
     reorderLessons(moduleId: ID!, lessonIds: [ID!]!): Boolean!
     publishLesson(id: ID!): Lesson!
   }
@@ -307,6 +340,9 @@ export const LESSON_DETAIL_QUERY = gql`
       description
       type
       content
+      contentBlocks
+      learningObjectives
+      difficulty
       videoUrl
       duration
       isPublished
@@ -349,6 +385,18 @@ export const LESSON_DETAIL_QUERY = gql`
         }
       }
     }
+  }
+`;
+
+export const MY_COURSE_ENROLLMENT_QUERY = gql`
+  query MyCourseEnrollment($courseId: ID!) {
+    myCourseEnrollment(courseId: $courseId)
+  }
+`;
+
+export const ENROLL_IN_COURSE_MUTATION = gql`
+  mutation EnrollInCourse($courseId: ID!) {
+    enrollInCourse(courseId: $courseId)
   }
 `;
 
@@ -541,11 +589,21 @@ export const ADMIN_LESSON_DETAIL_QUERY = gql`
   query AdminLessonDetail($id: ID!) {
     adminLessonDetail(id: $id) {
       id
+      updatedAt
       title
       slug
       description
       type
       content
+      adminContentVersions {
+        draft
+        published
+      }
+      learningObjectives
+      difficulty
+      seoTitle
+      seoDescription
+      featuredImage
       videoUrl
       duration
       isPublished
@@ -682,7 +740,28 @@ export const UPDATE_LESSON_MUTATION = gql`
       id
       title
       updatedAt
+      isPublished
     }
+  }
+`;
+
+export const CREATE_LESSON_RESOURCE_MUTATION = gql`
+  mutation CreateLessonResource($lessonId: ID!, $input: LessonResourceInput!) {
+    createLessonResource(lessonId: $lessonId, input: $input) {
+      id
+      title
+      type
+      url
+      fileSize
+      mimeType
+      createdAt
+    }
+  }
+`;
+
+export const DELETE_LESSON_RESOURCE_MUTATION = gql`
+  mutation DeleteLessonResource($id: ID!) {
+    deleteLessonResource(id: $id)
   }
 `;
 

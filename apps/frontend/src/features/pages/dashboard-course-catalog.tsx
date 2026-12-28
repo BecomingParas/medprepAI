@@ -1,6 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
+import Link from 'next/link';
 import { Atom, BookOpen, Search, Stethoscope } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
@@ -127,6 +128,10 @@ export default function DashboardCourseCatalog() {
                 key={program.id}
                 className="overflow-hidden rounded-xl border bg-card"
               >
+                <Link
+                  href={`/courses/${program.slug}`}
+                  className="block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
                 <div className="relative h-44 overflow-hidden bg-muted">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
@@ -153,7 +158,11 @@ export default function DashboardCourseCatalog() {
                   <p className="mt-3 text-sm leading-6 text-muted-foreground">
                     {program.description}
                   </p>
+                  <span className="mt-4 inline-flex text-sm font-semibold text-primary">
+                    View program
+                  </span>
                 </div>
+                </Link>
               </li>
             );
           })}

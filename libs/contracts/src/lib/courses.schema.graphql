@@ -1,4 +1,6 @@
 # Course types
+scalar JSON
+
 type Course {
   id: ID!
   title: String!
@@ -114,11 +116,19 @@ type LessonSummary {
 
 type LessonDetail {
   id: ID!
+  updatedAt: DateTime!
   title: String!
   slug: String!
   description: String
   type: LessonType!
   content: String
+  contentBlocks: JSON
+  adminContentVersions: LessonContentVersions
+  learningObjectives: [String!]!
+  difficulty: CourseLevel
+  seoTitle: String
+  seoDescription: String
+  featuredImage: String
   videoUrl: String
   duration: Int!
   isPublished: Boolean!
@@ -127,6 +137,11 @@ type LessonDetail {
   resources: [LessonResource!]!
   relatedQuestions: [LearningQuestion!]!
   navigation: LessonNavigation!
+}
+
+type LessonContentVersions {
+  draft: JSON
+  published: JSON
 }
 
 # Enums
@@ -189,10 +204,25 @@ input LessonInput {
   description: String
   type: LessonType
   content: String
+  contentBlocks: JSON
+  learningObjectives: [String!]
+  difficulty: CourseLevel
+  seoTitle: String
+  seoDescription: String
+  featuredImage: String
+  expectedUpdatedAt: String
   videoUrl: String
   duration: Int
   isFreePreview: Boolean
   isPublished: Boolean
+}
+
+input LessonResourceInput {
+  title: String!
+  type: ResourceType!
+  url: String!
+  fileSize: BigInt
+  mimeType: String
 }
 
 # Queries
@@ -202,6 +232,7 @@ extend type Query {
   courseBySlug(slug: String!): Course
   lessonBySlug(courseSlug: String!, lessonSlug: String!): LessonDetail
   myLessonProgress(lessonId: ID!): LessonProgress
+  myCourseEnrollment(courseId: ID!): Boolean!
   
   # Admin queries
   adminCourses: [Course!]!
@@ -223,6 +254,7 @@ extend type Mutation {
   # Progress tracking
   markLessonComplete(lessonId: ID!): LessonProgress!
   updateLessonProgress(lessonId: ID!, position: Int!): LessonProgress!
+  enrollInCourse(courseId: ID!): Boolean!
   
   # Course management
   createCourse(input: CourseInput!): Course!
@@ -240,6 +272,8 @@ extend type Mutation {
   createLesson(moduleId: ID!, input: LessonInput!): Lesson!
   updateLesson(id: ID!, input: LessonInput!): Lesson!
   deleteLesson(id: ID!): Boolean!
+  createLessonResource(lessonId: ID!, input: LessonResourceInput!): LessonResource!
+  deleteLessonResource(id: ID!): Boolean!
   reorderLessons(moduleId: ID!, lessonIds: [ID!]!): Boolean!
   publishLesson(id: ID!): Lesson!
 }

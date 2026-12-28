@@ -21,14 +21,19 @@ import {
   DELETE_LESSON_MUTATION,
   REORDER_LESSONS_MUTATION,
   PUBLISH_LESSON_MUTATION,
+  CREATE_LESSON_RESOURCE_MUTATION,
+  DELETE_LESSON_RESOURCE_MUTATION,
   PUBLISHED_COURSES_QUERY,
   COURSE_DETAIL_QUERY,
   LESSON_DETAIL_QUERY,
   MY_LESSON_PROGRESS_QUERY,
+  MY_COURSE_ENROLLMENT_QUERY,
+  ENROLL_IN_COURSE_MUTATION,
   MARK_LESSON_COMPLETE_MUTATION,
   UPDATE_LESSON_PROGRESS_MUTATION,
 } from '@sass-project/contracts';
 import { graphqlRequest } from '@/lib/graphql-client';
+import type { LessonContentDocument } from '@sass-project/shared';
 
 // Types
 export type CourseLevel = 'BEGINNER' | 'INTERMEDIATE' | 'ADVANCED';
@@ -94,6 +99,7 @@ export type Lesson = {
   description?: string;
   type: LessonType;
   content?: string;
+  contentBlocks?: LessonContentDocument | null;
   videoUrl?: string;
   duration: number;
   position: number;
@@ -126,6 +132,15 @@ export type CourseWithModules = Course & {
 };
 
 export type LessonDetail = Lesson & {
+  adminContentVersions?: {
+    draft?: LessonContentDocument | null;
+    published?: LessonContentDocument | null;
+  };
+  learningObjectives: string[];
+  difficulty?: CourseLevel | null;
+  seoTitle?: string | null;
+  seoDescription?: string | null;
+  featuredImage?: string | null;
   module: CourseModule & {
     course: {
       id: string;
@@ -146,10 +161,8 @@ export type LessonDetail = Lesson & {
     stem: string;
     options: string[];
     difficulty: string;
-    chapterRecord: {
-      subject: string;
-      name: string;
-    };
+    subject: string;
+    chapter: string;
   }>;
   navigation: {
     prevLesson?: { id: string; title: string; slug: string } | null;
@@ -190,10 +203,25 @@ export type LessonInput = {
   description?: string;
   type?: LessonType;
   content?: string;
+  contentBlocks?: LessonContentDocument;
+  learningObjectives?: string[];
+  difficulty?: CourseLevel;
+  seoTitle?: string;
+  seoDescription?: string;
+  featuredImage?: string;
+  expectedUpdatedAt?: string;
   videoUrl?: string;
   duration?: number;
   isFreePreview?: boolean;
   isPublished?: boolean;
+};
+
+export type LessonResourceInput = {
+  title: string;
+  type: 'PDF' | 'IMAGE' | 'DOCUMENT' | 'LINK' | 'VIDEO';
+  url: string;
+  fileSize?: number;
+  mimeType?: string;
 };
 
 // Student queries
@@ -256,6 +284,29 @@ export const lessonProgressOptions = (lessonId: string) =>
     queryFn: () => getMyLessonProgress(lessonId),
     staleTime: 30_000,
   });
+
+export async function getMyCourseEnrollment(courseId: string): Promise<boolean> {
+  const result = await graphqlRequest<{ myCourseEnrollment: boolean }>(
+    MY_COURSE_ENROLLMENT_QUERY,
+    { courseId },
+  );
+  return result.myCourseEnrollment;
+}
+
+export const courseEnrollmentOptions = (courseId: string) =>
+  queryOptions({
+    queryKey: ['course-enrollment', courseId],
+    queryFn: () => getMyCourseEnrollment(courseId),
+    staleTime: 30_000,
+  });
+
+export async function enrollInCourse(courseId: string): Promise<boolean> {
+  const result = await graphqlRequest<{ enrollInCourse: boolean }>(
+    ENROLL_IN_COURSE_MUTATION,
+    { courseId },
+  );
+  return result.enrollInCourse;
+}
 
 export async function markLessonComplete(lessonId: string): Promise<LessonProgress> {
   const result = await graphqlRequest<{ markLessonComplete: LessonProgress }>(
@@ -464,12 +515,35 @@ export async function createLesson(moduleId: string, input: LessonInput): Promis
   return result.createLesson;
 }
 
-export async function updateLesson(id: string, input: LessonInput): Promise<Lesson> {
-  const result = await graphqlRequest<{ updateLesson: Lesson }>(
+export async function updateLesson(
+  id: string,
+  input: LessonInput,
+): Promise<Pick<Lesson, 'id' | 'updatedAt' | 'isPublished'>> {
+  const result = await graphqlRequest<{
+    updateLesson: Pick<Lesson, 'id' | 'updatedAt' | 'isPublished'>;
+  }>(
     UPDATE_LESSON_MUTATION,
     { id, input },
   );
   return result.updateLesson;
+}
+
+export async function createLessonResource(
+  lessonId: string,
+  input: LessonResourceInput,
+): Promise<LessonDetail['resources'][number]> {
+  const result = await graphqlRequest<{
+    createLessonResource: LessonDetail['resources'][number];
+  }>(CREATE_LESSON_RESOURCE_MUTATION, { lessonId, input });
+  return result.createLessonResource;
+}
+
+export async function deleteLessonResource(id: string): Promise<boolean> {
+  const result = await graphqlRequest<{ deleteLessonResource: boolean }>(
+    DELETE_LESSON_RESOURCE_MUTATION,
+    { id },
+  );
+  return result.deleteLessonResource;
 }
 
 export async function deleteLesson(id: string): Promise<boolean> {
@@ -488,8 +562,12 @@ export async function reorderLessons(moduleId: string, lessonIds: string[]): Pro
   return result.reorderLessons;
 }
 
-export async function publishLesson(id: string): Promise<Lesson> {
-  const result = await graphqlRequest<{ publishLesson: Lesson }>(
+export async function publishLesson(
+  id: string,
+): Promise<Pick<Lesson, 'id' | 'updatedAt' | 'isPublished'>> {
+  const result = await graphqlRequest<{
+    publishLesson: Pick<Lesson, 'id' | 'updatedAt' | 'isPublished'>;
+  }>(
     PUBLISH_LESSON_MUTATION,
     { id },
   );

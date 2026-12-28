@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { useSuspenseQueries } from '@tanstack/react-query';
+import { useQuery, useSuspenseQueries } from '@tanstack/react-query';
 import {
   ArrowRight,
   Atom,
@@ -18,8 +18,14 @@ import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { LessonVisual } from '@/components/LessonVisual';
 import { QuestionReview } from '@/components/QuestionReview';
+import { BiologyVisualGallery } from './BiologyVisualGallery';
+import {
+  ScienceImageViewer,
+  type ScienceImageAnnotation,
+} from '@/components/science-visualizer/ScienceImageViewer';
 import {
   learningOptions,
+  mecLearningModuleOptions,
   mecLearningSyllabusOptions,
 } from '@/lib/learning';
 import {
@@ -37,6 +43,57 @@ import {
   type LearningTopic,
 } from '../data/syllabus';
 import { SyllabusSidebar } from './SyllabusSidebar';
+
+const plantCellAnnotations: ScienceImageAnnotation[] = [
+  {
+    id: 'cell-wall',
+    label: 'Cell wall',
+    description:
+      'The cellulose-rich outer layer supports and protects the plant cell.',
+    x: 12,
+    y: 22,
+  },
+  {
+    id: 'plasma-membrane',
+    label: 'Plasma membrane',
+    description:
+      'This selectively permeable membrane regulates movement into and out of the cell.',
+    x: 16,
+    y: 29,
+  },
+  {
+    id: 'nucleus',
+    label: 'Nucleus',
+    description:
+      'The nucleus contains most of the cell’s DNA and helps regulate gene expression.',
+    x: 30,
+    y: 36,
+  },
+  {
+    id: 'chloroplast',
+    label: 'Chloroplast',
+    description:
+      'Chloroplasts capture light energy for photosynthesis in green plant tissues.',
+    x: 28,
+    y: 66,
+  },
+  {
+    id: 'central-vacuole',
+    label: 'Central vacuole',
+    description:
+      'The vacuole stores water and solutes and helps maintain turgor pressure.',
+    x: 56,
+    y: 52,
+  },
+  {
+    id: 'mitochondrion',
+    label: 'Mitochondrion',
+    description:
+      'Mitochondria release usable energy through cellular respiration.',
+    x: 59,
+    y: 27,
+  },
+];
 
 function topicMatches(chapter: string, topic: LearningTopic): boolean {
   const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -79,6 +136,17 @@ export default function LearningWorkspace({
   const [topic, setTopic] = useState<LearningTopic>(
     initialTopic ?? defaultTopic,
   );
+  const isBiologyTopic =
+    topic.subject === 'Zoology' || topic.subject === 'Botany';
+  const unitNodeCode = `group-1/${topic.subjectSlug}/${topic.unitSlug}`;
+  const topicModuleQuery = useQuery({
+    ...mecLearningModuleOptions(unitNodeCode),
+    enabled: isBiologyTopic,
+  });
+  const topicVisualResources =
+    topicModuleQuery.data?.sections.find(
+      (section) => section.slug === topic.id,
+    )?.resources ?? [];
   const [simulationContext, setSimulationContext] = useState('');
   const [activeTab, setActiveTab] = useState('learn');
   const currentTopicQuestions = data.questions.filter(
@@ -128,6 +196,7 @@ export default function LearningWorkspace({
   ].join('\n');
   const isNewtonTopic = topic.id === 'PHYSICS_MECHANICS_NEWTONS_LAWS';
   const isSolidFrictionTopic = topic.id === 'PHYSICS_MECHANICS_SOLID_FRICTION';
+  const isPlantCellTopic = topic.id === 'BIOLOGY_CELLS';
   const hasReviewedVisual = [
     'PHYSICS_MECHANICS_NEWTONS_LAWS',
     'CHEMISTRY_BONDING',
@@ -334,7 +403,15 @@ export default function LearningWorkspace({
                     </p>
                   </div>
                 </div>
-                {hasTopicSpecificPhysicsVisual ? (
+                {isPlantCellTopic ? (
+                  <ScienceImageViewer
+                    title="Plant cell: explore the main structures"
+                    description="Choose a numbered marker or a structure below to read its function. Use the zoom controls to inspect the schematic."
+                    imageSrc="/images/science/plant-cell-schematic.svg"
+                    imageAlt="Original schematic of a plant cell with a cell wall, plasma membrane, nucleus, chloroplasts, central vacuole, and mitochondrion."
+                    annotations={plantCellAnnotations}
+                  />
+                ) : hasTopicSpecificPhysicsVisual ? (
                   <div className="mt-5">
                     <PhysicsTopicVisual
                       topicId={topic.id}
@@ -347,7 +424,11 @@ export default function LearningWorkspace({
                   <div className="mt-5">
                     <LessonVisual subject={topic.questionSubject} />
                   </div>
-                ) : (
+                ) : isBiologyTopic && topicModuleQuery.isPending ? (
+                  <p className="mt-5 text-sm text-muted-foreground" role="status">
+                    Loading topic figures…
+                  </p>
+                ) : isBiologyTopic && topicVisualResources.length > 0 ? null : (
                   <div className="mt-5 grid min-h-48 place-items-center rounded-md border border-dashed bg-muted/20 p-6 text-center">
                     <div>
                       <Box className="mx-auto size-8 text-muted-foreground" />
@@ -358,9 +439,20 @@ export default function LearningWorkspace({
                     </div>
                   </div>
                 )}
+                {isBiologyTopic && topicModuleQuery.isError ? (
+                  <p className="mt-5 text-sm text-destructive" role="alert">
+                    Could not load topic figures: {topicModuleQuery.error.message}
+                  </p>
+                ) : null}
+                {isBiologyTopic && topicVisualResources.length > 0 ? (
+                  <BiologyVisualGallery
+                    title={topic.name}
+                    resources={topicVisualResources}
+                  />
+                ) : null}
                 <p className="mt-4 text-xs leading-5 text-muted-foreground">
-                  Diagrams are schematic and not drawn to scale. Use the
-                  equations and sign conventions shown in the lesson.
+                  Some diagrams are schematic and not drawn to scale. Read
+                  image labels alongside the topic notes.
                 </p>
               </section>
             </TabsContent>

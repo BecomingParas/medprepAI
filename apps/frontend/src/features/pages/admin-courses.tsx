@@ -7,6 +7,7 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { AdminPagination } from '@/components/ui/admin-pagination';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -76,6 +77,15 @@ export default function AdminCourses() {
   const queryClient = useQueryClient();
   const programsQuery = useQuery(adminCatalogProgramsOptions());
   const [editing, setEditing] = useState<CatalogProgramInput | null>(null);
+  const [pageIndex, setPageIndex] = useState(0);
+  const [pageSize, setPageSize] = useState(9);
+  const programs = programsQuery.data ?? [];
+  const pageCount = Math.ceil(programs.length / pageSize);
+  const currentPage = Math.min(pageIndex, Math.max(pageCount - 1, 0));
+  const visiblePrograms = programs.slice(
+    currentPage * pageSize,
+    (currentPage + 1) * pageSize,
+  );
 
   const refresh = async () => {
     await Promise.all([
@@ -146,7 +156,7 @@ export default function AdminCourses() {
       )}
       {programsQuery.isSuccess && (
         <ul className="mt-8 space-y-3">
-          {programsQuery.data.map((program) => (
+          {visiblePrograms.map((program) => (
             <li
               key={program.id}
               className="flex flex-wrap items-center justify-between gap-4 rounded-xl border bg-card p-4"
@@ -212,12 +222,24 @@ export default function AdminCourses() {
               </div>
             </li>
           ))}
-          {programsQuery.data.length === 0 && (
+          {programs.length === 0 && (
             <li className="rounded-xl border border-dashed p-10 text-center text-sm text-muted-foreground">
               No programs yet. Add the first catalog entry.
             </li>
           )}
         </ul>
+      )}
+      {programsQuery.isSuccess && (
+        <div className="mt-8">
+          <AdminPagination
+            pageIndex={pageIndex}
+            pageSize={pageSize}
+            totalCount={programs.length}
+            onPageChange={setPageIndex}
+            onPageSizeChange={setPageSize}
+            pageSizeOptions={[9, 18, 27, 36]}
+          />
+        </div>
       )}
 
       <Dialog

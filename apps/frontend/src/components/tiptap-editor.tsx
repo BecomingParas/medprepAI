@@ -1,7 +1,9 @@
 'use client';
 
 import { useEditor, EditorContent } from '@tiptap/react';
+import type { JSONContent } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
+import Heading from '@tiptap/extension-heading';
 import Link from '@tiptap/extension-link';
 import Image from '@tiptap/extension-image';
 import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight';
@@ -17,6 +19,7 @@ import {
   Heading1,
   Heading2,
   Heading3,
+  Heading4,
   List,
   ListOrdered,
   Quote,
@@ -38,14 +41,29 @@ import {
 } from '@/components/ui/popover';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { cn } from '@/lib/utils';
+import type { RichTextDocument } from '@sass-project/shared';
 
 const lowlight = createLowlight(common);
+const HeadingWithId = Heading.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      id: {
+        default: null,
+        parseHTML: (element: HTMLElement) => element.getAttribute('id'),
+        renderHTML: (attributes: { id?: string | null }) =>
+          attributes.id ? { id: attributes.id } : {},
+      },
+    };
+  },
+});
 
 type TiptapEditorProps = {
-  content: string;
-  onChange: (html: string) => void;
+  content: string | JSONContent | RichTextDocument;
+  onChange?: (document: RichTextDocument) => void;
+  editable?: boolean;
   placeholder?: string;
   className?: string;
 };
@@ -53,6 +71,7 @@ type TiptapEditorProps = {
 export function TiptapEditor({
   content,
   onChange,
+  editable = true,
   placeholder = 'Start writing your lesson content...',
   className,
 }: TiptapEditorProps) {
@@ -65,10 +84,12 @@ export function TiptapEditor({
     extensions: [
       StarterKit.configure({
         codeBlock: false, // Disable default code block, use lowlight version
+        heading: false,
       }),
+      HeadingWithId.configure({ levels: [1, 2, 3, 4] }),
       Underline,
       Link.configure({
-        openOnClick: false,
+        openOnClick: !editable,
         HTMLAttributes: {
           class: 'text-primary underline',
         },
@@ -92,15 +113,33 @@ export function TiptapEditor({
       }),
     ],
     content,
+    editable,
     editorProps: {
       attributes: {
-        class: 'prose prose-sm sm:prose lg:prose-lg xl:prose-xl mx-auto focus:outline-none min-h-[300px] p-4',
+        class: cn(
+          'prose prose-sm sm:prose lg:prose-lg xl:prose-xl mx-auto focus:outline-none',
+          editable ? 'min-h-[300px] p-4' : 'max-w-none',
+        ),
       },
     },
     onUpdate: ({ editor }) => {
-      onChange(editor.getHTML());
+      if (editable) onChange?.(editor.getJSON() as RichTextDocument);
     },
   });
+
+  useEffect(() => {
+    if (!editor) return;
+    if (editor.isEditable !== editable) {
+      editor.setEditable(editable, false);
+    }
+
+    if (
+      !editable &&
+      JSON.stringify(editor.getJSON()) !== JSON.stringify(content)
+    ) {
+      editor.commands.setContent(content, { emitUpdate: false });
+    }
+  }, [content, editable, editor]);
 
   const setLink = useCallback(() => {
     if (!editor || !linkUrl) return;
@@ -135,6 +174,7 @@ export function TiptapEditor({
   return (
     <div className={cn('border rounded-lg overflow-hidden bg-background', className)}>
       {/* Toolbar */}
+      {editable ? (
       <div className="border-b bg-muted/30 p-2 flex flex-wrap gap-1 items-center sticky top-0 z-10">
         {/* Text Formatting */}
         <Button
@@ -212,6 +252,15 @@ export function TiptapEditor({
           type="button"
         >
           <Heading3 className="h-4 w-4" />
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => editor.chain().focus().toggleHeading({ level: 4 }).run()}
+          className={editor.isActive('heading', { level: 4 }) ? 'bg-muted' : ''}
+          type="button"
+        >
+          <Heading4 className="h-4 w-4" />
         </Button>
 
         <Separator orientation="vertical" className="h-6" />
@@ -381,6 +430,7 @@ export function TiptapEditor({
           <Redo className="h-4 w-4" />
         </Button>
       </div>
+      ) : null}
 
       {/* Editor Content */}
       <EditorContent editor={editor} className="tiptap-editor" />
@@ -388,8 +438,7 @@ export function TiptapEditor({
       {/* Add custom styles for the editor */}
       <style jsx global>{`
         .tiptap-editor .ProseMirror {
-          min-height: 300px;
-          padding: 1rem;
+          max-width: 100%;
         }
 
         .tiptap-editor .ProseMirror:focus {

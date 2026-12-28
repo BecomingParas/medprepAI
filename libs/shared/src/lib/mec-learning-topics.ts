@@ -118,11 +118,65 @@ export const mecLearningTopicSeeds: MecLearningTopicSeed[] = [
       'Trace how blood moves through the pulmonary and systemic circuits.',
   },
   {
+    id: 'BIOLOGY_BRAIN_AND_NERVOUS_SYSTEM',
+    subjectName: 'Zoology',
+    unitName: 'Human biology and physiology',
+    name: 'Brain & Nervous System',
+    chapter: 'Nervous system',
+    description:
+      'Identify major brain regions and relate their structures to nervous-system function.',
+  },
+  {
+    id: 'BIOLOGY_FROG_ANATOMY',
+    subjectName: 'Zoology',
+    unitName: 'Study of selected animals',
+    name: 'Frog Anatomy',
+    chapter: 'Study of selected animals',
+    description:
+      'Explore the external and internal anatomy of the frog as a representative vertebrate.',
+  },
+  {
+    id: 'BIOLOGY_HUMAN_EVOLUTION',
+    subjectName: 'Zoology',
+    unitName: 'Evolutionary biology',
+    name: 'Human Evolution',
+    chapter: 'Evolutionary biology',
+    description:
+      'Compare fossil evidence and anatomical changes in human evolutionary history.',
+  },
+  {
     id: 'BIOLOGY_CELLS',
     subjectName: 'Botany',
     unitName: 'Cell biology',
     name: 'Cell Biology',
     chapter: 'Cell biology',
     description: 'Explore cell structures, organelles and cell division.',
+  },
+  {
+    id: 'BIOLOGY_DNA_REPLICATION',
+    subjectName: 'Botany',
+    unitName: 'Genetics',
+    name: 'DNA & Replication',
+    chapter: 'Genetics',
+    description:
+      'Examine DNA structure and the enzymes and stages involved in replication.',
+  },
+  {
+    id: 'BIOLOGY_PLANT_ANATOMY',
+    subjectName: 'Botany',
+    unitName: 'Plant anatomy',
+    name: 'Plant Anatomy',
+    chapter: 'Plant anatomy',
+    description:
+      'Study plant tissues and the internal organization of roots, stems and leaves.',
+  },
+  {
+    id: 'BIOLOGY_FLOWER_STRUCTURE',
+    subjectName: 'Botany',
+    unitName: 'Developmental botany',
+    name: 'Flower Structure & Reproduction',
+    chapter: 'Developmental botany',
+    description:
+      'Identify floral structures and relate them to pollination and reproduction.',
   },
 ];
