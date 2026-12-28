@@ -6,6 +6,8 @@ import { ArrowLeft, ArrowRight, CheckCircle2, Clock3, LockKeyhole } from 'lucide
 import { useAuth } from '@/hooks/useAuth';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { LessonContentRenderer } from '@/components/lesson-content-renderer';
+import { legacyContentToDocument } from '@/lib/legacy-lesson-content';
 import {
   courseEnrollmentOptions,
   courseDetailOptions,
@@ -26,6 +28,7 @@ export default function CourseLesson({
   const queryClient = useQueryClient();
   const lessonQuery = useQuery(lessonDetailOptions(courseSlug, lessonSlug));
   const lesson = lessonQuery.data;
+  const lessonContent = lesson?.contentBlocks ?? legacyContentToDocument(lesson?.content);
   const courseQuery = useQuery(courseDetailOptions(courseSlug));
   const course = courseQuery.data;
   const progressQuery = useQuery({
@@ -130,7 +133,8 @@ export default function CourseLesson({
 
   const isCompleted = progressQuery.data?.isCompleted ?? false;
   const hasLessonContent = Boolean(
-    lesson.content?.replace(/<[^>]*>/g, '').trim() ||
+    lessonContent.blocks.length ||
+      lesson.content?.replace(/<[^>]*>/g, '').trim() ||
       lesson.videoUrl ||
       lesson.resources.length ||
       lesson.relatedQuestions.length,
@@ -185,8 +189,13 @@ export default function CourseLesson({
             Open lesson video
           </a>
         ) : null}
-        {lesson.content ? (
-          <div className="prose prose-neutral max-w-none dark:prose-invert" dangerouslySetInnerHTML={{ __html: lesson.content }} />
+        {lessonContent.blocks.length ? (
+          <div className="prose prose-neutral max-w-none dark:prose-invert">
+            <LessonContentRenderer
+              document={lessonContent}
+              showTableOfContents
+            />
+          </div>
         ) : null}
         {!hasLessonContent ? (
           <div

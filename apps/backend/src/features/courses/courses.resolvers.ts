@@ -1,5 +1,9 @@
 import { GraphQLError } from 'graphql';
 import { requireAdmin, requireUser, type LearningContext } from '../../learning.resolvers.js';
+import {
+  isSafeContentUrl,
+  lessonContentDocumentSchema,
+} from '@sass-project/shared';
 
 type CourseInput = {
   title: string;
@@ -30,6 +34,8 @@ type ModuleInput = {
 
 const lessonTypes = ['VIDEO', 'ARTICLE', 'PDF', 'QUIZ', 'LIVE'] as const;
 type LessonType = (typeof lessonTypes)[number];
+const lessonResourceTypes = ['PDF', 'IMAGE', 'DOCUMENT', 'LINK', 'VIDEO'] as const;
+type LessonResourceType = (typeof lessonResourceTypes)[number];
 
 type LessonInput = {
   title: string;
@@ -37,10 +43,24 @@ type LessonInput = {
   description?: string;
   type?: string;
   content?: string;
+  contentBlocks?: unknown;
+  learningObjectives?: string[];
+  difficulty?: string;
+  seoTitle?: string;
+  seoDescription?: string;
+  featuredImage?: string;
+  expectedUpdatedAt?: string;
   videoUrl?: string;
   duration?: number;
   isFreePreview?: boolean;
   isPublished?: boolean;
+};
+
+type LessonResourceInput = {
+  title: string;
+  type: string;
+  url: string;
+  mimeType?: string;
 };
 
 function isCourseLevel(value: string): value is CourseLevel {
@@ -49,6 +69,10 @@ function isCourseLevel(value: string): value is CourseLevel {
 
 function isLessonType(value: string): value is LessonType {
   return lessonTypes.some((candidate) => candidate === value);
+}
+
+function isLessonResourceType(value: string): value is LessonResourceType {
+  return (lessonResourceTypes as readonly string[]).includes(value);
 }
 
 function isAdminCourseSort(value: string): value is AdminCourseSort {
@@ -92,6 +116,90 @@ function parseLessonType(value: string | undefined): LessonType {
     });
   }
   return type;
+}
+
+function parseLessonContent(value: unknown) {
+  const result = lessonContentDocumentSchema.safeParse(value);
+  if (!result.success) {
+    const issue = result.error.issues[0];
+    throw new GraphQLError(
+      `Lesson content is invalid${issue?.message ? `: ${issue.message}` : '.'}`,
+      { extensions: { code: 'BAD_USER_INPUT' } },
+    );
+  }
+  return result.data;
+}
+
+function parseLessonDifficulty(value: string | undefined): CourseLevel | undefined {
+  if (value === undefined) return undefined;
+  if (!isCourseLevel(value)) {
+    throw new GraphQLError('Choose a valid lesson difficulty.', {
+      extensions: { code: 'BAD_USER_INPUT' },
+    });
+  }
+  return value;
+}
+
+function hasLessonMaterials(
+  content: string | null | undefined,
+  blocks: unknown,
+  videoUrl: string | null | undefined,
+  resourceCount = 0,
+  questionCount = 0,
+): boolean {
+  const hasBlocks =
+    typeof blocks === 'object' &&
+    blocks !== null &&
+    !Array.isArray(blocks) &&
+    'blocks' in blocks &&
+    Array.isArray(blocks.blocks) &&
+    blocks.blocks.length > 0;
+  return Boolean(
+    content?.trim() ||
+      hasBlocks ||
+      videoUrl?.trim() ||
+      resourceCount ||
+      questionCount,
+  );
+}
+
+function parseLearningObjectives(values: string[] | undefined): string[] | undefined {
+  if (values === undefined) return undefined;
+  const objectives = values.map((value) => value.trim());
+  if (
+    objectives.length > 20 ||
+    objectives.some((value) => !value || value.length > 300) ||
+    new Set(objectives).size !== objectives.length
+  ) {
+    throw new GraphQLError(
+      'Provide no more than 20 unique learning objectives, each 1–300 characters.',
+      { extensions: { code: 'BAD_USER_INPUT' } },
+    );
+  }
+  return objectives;
+}
+
+function validateLessonMetadata(input: LessonInput): void {
+  if (!input.title.trim() || input.title.trim().length > 200) {
+    throw new GraphQLError('Lesson title must contain 1–200 characters.', {
+      extensions: { code: 'BAD_USER_INPUT' },
+    });
+  }
+  if (input.seoTitle && input.seoTitle.length > 200) {
+    throw new GraphQLError('SEO title must be 200 characters or fewer.', {
+      extensions: { code: 'BAD_USER_INPUT' },
+    });
+  }
+  if (input.seoDescription && input.seoDescription.length > 320) {
+    throw new GraphQLError('SEO description must be 320 characters or fewer.', {
+      extensions: { code: 'BAD_USER_INPUT' },
+    });
+  }
+  if (input.featuredImage && !isSafeContentUrl(input.featuredImage)) {
+    throw new GraphQLError('Featured images must use a safe HTTPS or local URL.', {
+      extensions: { code: 'BAD_USER_INPUT' },
+    });
+  }
 }
 
 function generateSlug(title: string): string {
@@ -960,6 +1068,21 @@ export const courseResolvers = {
       context: LearningContext,
     ) => {
       requireAdmin(context.user);
+      validateLessonMetadata(input);
+      const contentBlocks =
+        input.contentBlocks === undefined
+          ? undefined
+          : parseLessonContent(input.contentBlocks);
+      const isPublished = input.isPublished ?? false;
+      if (
+        isPublished &&
+        !hasLessonMaterials(input.content, contentBlocks, input.videoUrl)
+      ) {
+        throw new GraphQLError(
+          'Add lesson content or learning materials before publishing.',
+          { extensions: { code: 'BAD_USER_INPUT' } },
+        );
+      }
 
       // Get max position
       const maxPosition = await context.prisma.lesson.aggregate({
@@ -972,14 +1095,29 @@ export const courseResolvers = {
           moduleId,
           title: input.title,
           slug: input.slug || generateSlug(input.title),
-          description: input.description,
+          description: input.description?.trim() || null,
           type: parseLessonType(input.type),
           content: input.content,
-          videoUrl: input.videoUrl,
+          contentBlocks,
+          ...(isPublished && contentBlocks
+            ? { publishedContentBlocks: contentBlocks }
+            : {}),
+          learningObjectives: parseLearningObjectives(input.learningObjectives),
+          difficulty: parseLessonDifficulty(input.difficulty),
+          seoTitle: input.seoTitle?.trim() || null,
+          seoDescription: input.seoDescription?.trim() || null,
+          featuredImage:
+            input.featuredImage === undefined
+              ? undefined
+              : input.featuredImage.trim() || null,
+          videoUrl:
+            input.videoUrl === undefined
+              ? undefined
+              : input.videoUrl.trim() || null,
           duration: input.duration ?? 0,
           position: (maxPosition._max.position ?? -1) + 1,
           isFreePreview: input.isFreePreview ?? false,
-          isPublished: input.isPublished ?? false,
+          isPublished,
         },
       });
     },
@@ -990,21 +1128,139 @@ export const courseResolvers = {
       context: LearningContext,
     ) => {
       requireAdmin(context.user);
+      validateLessonMetadata(input);
+      const current = await context.prisma.lesson.findUnique({
+        where: { id },
+        include: { resources: true, lessonQuestions: true },
+      });
+      if (!current) {
+        throw new GraphQLError('Lesson not found.', {
+          extensions: { code: 'NOT_FOUND' },
+        });
+      }
+      if (
+        input.expectedUpdatedAt &&
+        current.updatedAt.toISOString() !== input.expectedUpdatedAt
+      ) {
+        throw new GraphQLError(
+          'This lesson changed in another session. Reload before saving to avoid overwriting newer edits.',
+          { extensions: { code: 'CONFLICT' } },
+        );
+      }
+
+      const contentBlocks =
+        input.contentBlocks === undefined
+          ? undefined
+          : parseLessonContent(input.contentBlocks);
+      const isPublishing = input.isPublished === true;
+      const draftContentBlocks =
+        contentBlocks ??
+        (current.contentBlocks
+          ? parseLessonContent(current.contentBlocks)
+          : null);
+      if (
+        isPublishing &&
+        !hasLessonMaterials(
+          input.content ?? current.content,
+          draftContentBlocks,
+          input.videoUrl ?? current.videoUrl,
+          current.resources.length,
+          current.lessonQuestions.length,
+        )
+      ) {
+        throw new GraphQLError(
+          'Add lesson content or learning materials before publishing.',
+          { extensions: { code: 'BAD_USER_INPUT' } },
+        );
+      }
+
       return context.prisma.lesson.update({
         where: { id },
         data: {
-          title: input.title,
-          slug: input.slug,
-          description: input.description,
+          title: input.title.trim(),
+          slug: input.slug?.trim() || undefined,
+          description:
+            input.description === undefined
+              ? undefined
+              : input.description.trim() || null,
           type:
             input.type === undefined ? undefined : parseLessonType(input.type),
           content: input.content,
-          videoUrl: input.videoUrl,
+          contentBlocks,
+          ...(isPublishing && draftContentBlocks
+            ? { publishedContentBlocks: draftContentBlocks }
+            : {}),
+          learningObjectives: parseLearningObjectives(input.learningObjectives),
+          difficulty: parseLessonDifficulty(input.difficulty),
+          seoTitle:
+            input.seoTitle === undefined
+              ? undefined
+              : input.seoTitle.trim() || null,
+          seoDescription:
+            input.seoDescription === undefined
+              ? undefined
+              : input.seoDescription.trim() || null,
+          featuredImage:
+            input.featuredImage === undefined
+              ? undefined
+              : input.featuredImage.trim() || null,
+          videoUrl:
+            input.videoUrl === undefined
+              ? undefined
+              : input.videoUrl.trim() || null,
           duration: input.duration,
           isFreePreview: input.isFreePreview,
           isPublished: input.isPublished,
         },
       });
+    },
+
+    createLessonResource: async (
+      _parent: unknown,
+      { lessonId, input }: { lessonId: string; input: LessonResourceInput },
+      context: LearningContext,
+    ) => {
+      requireAdmin(context.user);
+      if (
+        !isUuid(lessonId) ||
+        !input.title.trim() ||
+        input.title.trim().length > 200 ||
+        !isSafeContentUrl(input.url) ||
+        !isLessonResourceType(input.type)
+      ) {
+        throw new GraphQLError(
+          'Provide a valid resource type, title, and safe HTTPS or local URL.',
+          { extensions: { code: 'BAD_USER_INPUT' } },
+        );
+      }
+      const lesson = await context.prisma.lesson.findUnique({
+        where: { id: lessonId },
+        select: { id: true },
+      });
+      if (!lesson) {
+        throw new GraphQLError('Lesson not found.', {
+          extensions: { code: 'NOT_FOUND' },
+        });
+      }
+      return context.prisma.lessonResource.create({
+        data: {
+          lessonId,
+          title: input.title.trim(),
+          type: input.type,
+          url: input.url,
+          mimeType: input.mimeType?.trim() || null,
+        },
+      });
+    },
+
+    deleteLessonResource: async (
+      _parent: unknown,
+      { id }: { id: string },
+      context: LearningContext,
+    ) => {
+      requireAdmin(context.user);
+      await context.prisma.lessonResource.delete({ where: { id } });
+      return true;
     },
 
     deleteLesson: async (
@@ -1042,10 +1298,69 @@ export const courseResolvers = {
       context: LearningContext,
     ) => {
       requireAdmin(context.user);
+      const lesson = await context.prisma.lesson.findUnique({
+        where: { id },
+        include: { resources: true, lessonQuestions: true },
+      });
+      if (!lesson) {
+        throw new GraphQLError('Lesson not found.', {
+          extensions: { code: 'NOT_FOUND' },
+        });
+      }
+
+      const draftContentBlocks = lesson.contentBlocks
+        ? parseLessonContent(lesson.contentBlocks)
+        : null;
+      if (
+        !hasLessonMaterials(
+          lesson.content,
+          draftContentBlocks,
+          lesson.videoUrl,
+          lesson.resources.length,
+          lesson.lessonQuestions.length,
+        )
+      ) {
+        throw new GraphQLError('Add lesson content or learning materials before publishing.', {
+          extensions: { code: 'BAD_USER_INPUT' },
+        });
+      }
+
       return context.prisma.lesson.update({
         where: { id },
-        data: { isPublished: true },
+        data: {
+          isPublished: true,
+          ...(draftContentBlocks
+            ? { publishedContentBlocks: draftContentBlocks }
+            : {}),
+        },
       });
+    },
+  },
+  LessonDetail: {
+    relatedQuestions: (lesson: {
+      relatedQuestions?: unknown;
+      lessonQuestions?: Array<{ question: unknown }>;
+    }) =>
+      Array.isArray(lesson.relatedQuestions)
+        ? lesson.relatedQuestions
+        : (lesson.lessonQuestions?.map(({ question }) => question) ?? []),
+    contentBlocks: (lesson: {
+      publishedContentBlocks: unknown;
+    }) =>
+      lesson.publishedContentBlocks === null ||
+      lesson.publishedContentBlocks === undefined
+        ? null
+        : parseLessonContent(lesson.publishedContentBlocks),
+    adminContentVersions: (
+      lesson: { contentBlocks: unknown; publishedContentBlocks: unknown },
+      _args: Record<string, never>,
+      context: LearningContext,
+    ) => {
+      requireAdmin(context.user);
+      return {
+        draft: lesson.contentBlocks,
+        published: lesson.publishedContentBlocks,
+      };
     },
   },
 };

@@ -247,6 +247,18 @@ export default function CourseBuilder({ courseId }: CourseBuilderProps) {
       <div className="flex min-h-screen items-center justify-center">
         <div className="text-center">
           <p className="text-destructive">Failed to load course</p>
+          {courseQuery.error ? (
+            <p role="alert" className="mt-2 max-w-xl text-sm text-muted-foreground">
+              {courseQuery.error.message}
+            </p>
+          ) : null}
+          <Button
+            variant="outline"
+            className="mt-4"
+            onClick={() => void courseQuery.refetch()}
+          >
+            Retry
+          </Button>
           <Button variant="outline" className="mt-4" onClick={() => router.back()}>
             Go Back
           </Button>

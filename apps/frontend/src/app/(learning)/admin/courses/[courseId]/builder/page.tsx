@@ -21,7 +21,7 @@ export default function CourseBuilderPage() {
             <li>• <strong>Modules</strong> represent subjects/topics (e.g., "Organic Chemistry", "Mechanics")</li>
             <li>• <strong>Lessons</strong> are individual theory pages within modules</li>
             <li>• Use drag handles to reorder modules and lessons</li>
-            <li>• Click lesson titles to open the content editor</li>
+            <li>• Use the edit action on a lesson to open its content editor</li>
             <li>• Toggle publish status to control student visibility</li>
           </ul>
         </CardContent>

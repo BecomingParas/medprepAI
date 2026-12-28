@@ -4,6 +4,7 @@ export const coursesTypeDefs = `#graphql
   # Scalars (if not already defined in other schemas)
   scalar DateTime
   scalar BigInt
+  scalar JSON
 
   # User type for instructor reference
   type User {
@@ -117,11 +118,19 @@ export const coursesTypeDefs = `#graphql
 
   type LessonDetail {
     id: ID!
+    updatedAt: DateTime!
     title: String!
     slug: String!
     description: String
     type: LessonType!
     content: String
+    contentBlocks: JSON
+    adminContentVersions: LessonContentVersions
+    learningObjectives: [String!]!
+    difficulty: CourseLevel
+    seoTitle: String
+    seoDescription: String
+    featuredImage: String
     videoUrl: String
     duration: Int!
     isPublished: Boolean!
@@ -130,6 +139,11 @@ export const coursesTypeDefs = `#graphql
     resources: [LessonResource!]!
     relatedQuestions: [LearningQuestion!]!
     navigation: LessonNavigation!
+  }
+
+  type LessonContentVersions {
+    draft: JSON
+    published: JSON
   }
 
   enum CourseLevel {
@@ -186,10 +200,25 @@ export const coursesTypeDefs = `#graphql
     description: String
     type: LessonType
     content: String
+    contentBlocks: JSON
+    learningObjectives: [String!]
+    difficulty: CourseLevel
+    seoTitle: String
+    seoDescription: String
+    featuredImage: String
+    expectedUpdatedAt: String
     videoUrl: String
     duration: Int
     isFreePreview: Boolean
     isPublished: Boolean
+  }
+
+  input LessonResourceInput {
+    title: String!
+    type: ResourceType!
+    url: String!
+    fileSize: BigInt
+    mimeType: String
   }
 
   extend type Query {
@@ -231,6 +260,8 @@ export const coursesTypeDefs = `#graphql
     createLesson(moduleId: ID!, input: LessonInput!): Lesson!
     updateLesson(id: ID!, input: LessonInput!): Lesson!
     deleteLesson(id: ID!): Boolean!
+    createLessonResource(lessonId: ID!, input: LessonResourceInput!): LessonResource!
+    deleteLessonResource(id: ID!): Boolean!
     reorderLessons(moduleId: ID!, lessonIds: [ID!]!): Boolean!
     publishLesson(id: ID!): Lesson!
   }
@@ -309,6 +340,9 @@ export const LESSON_DETAIL_QUERY = gql`
       description
       type
       content
+      contentBlocks
+      learningObjectives
+      difficulty
       videoUrl
       duration
       isPublished
@@ -555,11 +589,21 @@ export const ADMIN_LESSON_DETAIL_QUERY = gql`
   query AdminLessonDetail($id: ID!) {
     adminLessonDetail(id: $id) {
       id
+      updatedAt
       title
       slug
       description
       type
       content
+      adminContentVersions {
+        draft
+        published
+      }
+      learningObjectives
+      difficulty
+      seoTitle
+      seoDescription
+      featuredImage
       videoUrl
       duration
       isPublished
@@ -696,7 +740,28 @@ export const UPDATE_LESSON_MUTATION = gql`
       id
       title
       updatedAt
+      isPublished
     }
+  }
+`;
+
+export const CREATE_LESSON_RESOURCE_MUTATION = gql`
+  mutation CreateLessonResource($lessonId: ID!, $input: LessonResourceInput!) {
+    createLessonResource(lessonId: $lessonId, input: $input) {
+      id
+      title
+      type
+      url
+      fileSize
+      mimeType
+      createdAt
+    }
+  }
+`;
+
+export const DELETE_LESSON_RESOURCE_MUTATION = gql`
+  mutation DeleteLessonResource($id: ID!) {
+    deleteLessonResource(id: $id)
   }
 `;
 

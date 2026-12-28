@@ -704,6 +704,13 @@ model Lesson {
   type        LessonType @default(ARTICLE)
 
   content       String?
+  contentBlocks Json?            @db.JsonB
+  publishedContentBlocks Json?    @db.JsonB
+  learningObjectives String[]     @default([])
+  difficulty    CourseLevel?
+  seoTitle      String?           @db.VarChar(200)
+  seoDescription String?          @db.VarChar(320)
+  featuredImage String?
   videoUrl      String?
   duration      Int              @default(0)
   position      Int              @default(0)
